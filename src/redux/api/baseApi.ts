@@ -18,7 +18,10 @@ const rawBaseQuery = fetchBaseQuery({
   },
 });
 
-const LOGIN_PATH: Record<string, string> = {
+/** sessionStorage: why the person was logged out ("idle" or "expired"), shown once by the login form. */
+export const SESSION_END_KEY = 'sessionEndReason';
+
+export const LOGIN_PATH: Record<string, string> = {
   STUDENT: '/login/student',
   TEACHER: '/login/teacher',
   PRINCIPAL: '/login/principal',
@@ -39,6 +42,7 @@ const baseQueryWithSessionEnd: BaseQueryFn<string | FetchArgs, unknown, FetchBas
     localStorage.removeItem('accessToken');
     localStorage.removeItem('authUser');
     localStorage.removeItem('userRole');
+    sessionStorage.setItem(SESSION_END_KEY, 'expired');
     window.location.assign(loginPath);
   }
   return result;
@@ -48,5 +52,5 @@ export const baseApi = createApi({
   reducerPath: 'baseApi',
   baseQuery: baseQueryWithSessionEnd,
   endpoints: () => ({}),
-  tagTypes: ['Auth', 'Classroom', 'Subject', 'Notices', 'Conversations', 'Messages', 'StudentDetail', 'ExamSchedule', 'PrincipalProfile', 'ClassAssessments', 'Announcements', 'ResultPublication', 'AdmitCardRelease', 'SchoolSettings', 'Attendance', 'SubjectAssignments', 'ClassroomStudents'],
+  tagTypes: ['Auth', 'Classroom', 'Subject', 'Notices', 'Conversations', 'Messages', 'StudentDetail', 'ExamSchedule', 'PrincipalProfile', 'ClassAssessments', 'Announcements', 'ResultPublication', 'AdmitCardRelease', 'SchoolSettings', 'Attendance', 'SubjectAssignments', 'ClassroomStudents', 'MarksUpdation', 'PrincipalNotifications'],
 });

@@ -178,6 +178,20 @@ export interface SchoolSettings {
     attendanceEditWindowHours: number;
 }
 
+/** While on (school-wide or for a class), the class teacher can change published marks. */
+export interface MarksUpdation {
+    school: boolean;
+    classroomIds: string[];
+}
+
+export interface PrincipalNotification {
+    id: string;
+    title: string;
+    content: string;
+    isRead: boolean;
+    createdAt: string;
+}
+
 export const principalApi = baseApi.injectEndpoints({
     // Dev hot reload can evaluate this module twice; re-injecting the same endpoints is expected there.
     overrideExisting: process.env.NODE_ENV === "development",
@@ -382,6 +396,25 @@ export const principalApi = baseApi.injectEndpoints({
             invalidatesTags: ['SchoolSettings'],
         }),
 
+        getMarksUpdation: builder.query<MarksUpdation, void>({
+            query: () => ({ url: '/principal/marks-updation', method: 'GET' }),
+            providesTags: ['MarksUpdation'],
+        }),
+        /** classroomId left out: the whole school. */
+        updateMarksUpdation: builder.mutation<MarksUpdation, { enabled: boolean; classroomId?: string }>({
+            query: (body) => ({ url: '/principal/marks-updation', method: 'PATCH', body }),
+            invalidatesTags: ['MarksUpdation'],
+        }),
+        getPrincipalNotifications: builder.query<PrincipalNotification[], void>({
+            query: () => ({ url: '/principal/notifications', method: 'GET' }),
+            providesTags: ['PrincipalNotifications'],
+        }),
+        /** ids left out: all of them. */
+        markPrincipalNotificationsRead: builder.mutation<{ updated: number }, { ids?: string[] }>({
+            query: (body) => ({ url: '/principal/notifications/read', method: 'PATCH', body }),
+            invalidatesTags: ['PrincipalNotifications'],
+        }),
+
         rollArrangeByName: builder.mutation<{ count: number }, { classroomId: string }>({
             query: ({ classroomId }) => ({
                 url: `/principal/classrooms/${classroomId}/roll-arrange`,
@@ -427,4 +460,8 @@ export const {
     useSetAdmitCardReleaseMutation,
     useGetPrincipalSchoolSettingsQuery,
     useUpdatePrincipalSchoolSettingsMutation,
+    useGetMarksUpdationQuery,
+    useUpdateMarksUpdationMutation,
+    useGetPrincipalNotificationsQuery,
+    useMarkPrincipalNotificationsReadMutation,
 } = principalApi;

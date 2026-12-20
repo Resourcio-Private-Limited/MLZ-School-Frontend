@@ -249,7 +249,13 @@ export interface ClassAssessments {
   classType: 'PRIMARY' | 'SECONDARY';
   examType: ExamTerm;
   session: string;
+  /** Marks can be saved now: the principal's marks entry switch before publishing, Marks Updation after. */
   entryEnabled: boolean;
+  resultPhase: 'DRAFT' | 'IN_REVIEW' | 'SCHEDULED' | 'PUBLISHED';
+  /** Published or scheduled: students see (or will see) these marks. */
+  resultsPublished: boolean;
+  /** Marks Updation is on for this class or school-wide. */
+  marksUpdationEnabled: boolean;
   isClassTeacher: boolean;
   showRemarks: boolean;
   /** Set for the class teacher of a secondary class; null otherwise. */
