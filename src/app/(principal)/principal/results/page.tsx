@@ -1,16 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, CheckCircle, ClipboardCheck, Loader2, Search, X } from "lucide-react";
+import { AlertTriangle, Bell, CheckCircle, ClipboardCheck, Loader2, PencilLine, Search, X } from "lucide-react";
 import toast from "react-hot-toast";
 import {
     useGetAllClassroomsQuery,
+    useGetMarksUpdationQuery,
+    useGetPrincipalNotificationsQuery,
     useGetPrincipalProfileQuery,
     useGetResultPublicationQuery,
+    useMarkPrincipalNotificationsReadMutation,
     usePublishResultsMutation,
     useSubmitResultReviewMutation,
+    useUpdateMarksUpdationMutation,
     useWithdrawResultsMutation,
     type ClassroomSummary,
+    type MarksUpdation,
     type ResultExamType,
     type ResultPhase,
     type ResultPublication,
@@ -38,6 +43,13 @@ function PhaseBadge({ phase }: { phase: ResultPhase }) {
     return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${PHASE[phase].badge}`}>{PHASE[phase].label}</span>;
 }
 
+/** Shown beside a published class's status while its class teacher can change marks. */
+function UpdationBadge({ phase, classroomId }: { phase: ResultPhase; classroomId: string }) {
+    const { data } = useGetMarksUpdationQuery();
+    if ((phase !== "PUBLISHED" && phase !== "SCHEDULED") || !updationOn(data, classroomId)) return null;
+    return <span className="inline-block whitespace-nowrap rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-semibold text-purple-700">Updation on</span>;
+}
+
 /** Marks progress for one class: "30 of 34 students". */
 function marksText(r: ResultPublication) {
     if (r.marks.totalSubjects === 0) return "No subjects yet";
@@ -50,7 +62,121 @@ function nextText(r: ResultPublication) {
     if (r.phase === "PUBLISHED") return r.publishedAt ? `Since ${dateTimeText(r.publishedAt)}` : "Visible to students";
     if (r.phase === "SCHEDULED") return r.scheduledAt ? `On ${dateTimeText(r.scheduledAt)}` : "Scheduled";
     if (r.phase === "IN_REVIEW") return "Waiting for you to publish";
-    return r.marks.isComplete ? "Ready for review" : "Marks not complete";
+    if (r.marks.totalSubjects === 0 || r.marks.totalStudents === 0) return "Not ready";
+    return r.marks.isComplete ? "Ready for review" : "Ready for review, some marks blank";
+}
+
+const updationOn = (u: MarksUpdation | undefined, classroomId: string) => !!u && (u.school || u.classroomIds.includes(classroomId));
+
+/** The old-UI on/off switch, as on the Home page's marks entry permissions. */
+function Switch({ on, disabled, label, onChange }: { on: boolean; disabled?: boolean; label: string; onChange: (on: boolean) => void }) {
+    return (
+        <button
+            type="button"
+            role="switch"
+            aria-checked={on}
+            aria-label={label}
+            disabled={disabled}
+            onClick={() => onChange(!on)}
+            className={`relative h-8 w-14 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 disabled:opacity-50 ${on ? "bg-purple-600" : "bg-slate-300"}`}
+        >
+            <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${on ? "left-7" : "left-1"}`} />
+        </button>
+    );
+}
+
+/** School-wide Marks Updation: lets class teachers change marks after their class's results are published. */
+function SchoolMarksUpdation() {
+    const { data, isLoading, isError, refetch } = useGetMarksUpdationQuery();
+    const [update, { isLoading: saving }] = useUpdateMarksUpdationMutation();
+    const on = !!data?.school;
+    const perClass = data?.classroomIds.length ?? 0;
+
+    const toggle = async (enabled: boolean) => {
+        try {
+            await update({ enabled }).unwrap();
+            toast.success(enabled ? "Marks Updation turned on for the whole school." : "Marks Updation turned off for the whole school.");
+        } catch (err) {
+            toast.error(apiErrorMessage(err, "Marks Updation wasn't changed. Try again in a moment."));
+        }
+    };
+
+    return (
+        <section aria-labelledby="updation-title" className="rounded-xl border-t-4 border-purple-600 bg-white p-4 shadow-md sm:p-6">
+            <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                    <h2 id="updation-title" className="flex items-center gap-2 text-lg font-bold text-gray-800"><PencilLine size={18} className="shrink-0 text-purple-600" />Marks Updation</h2>
+                    <p className="mt-1 text-sm text-gray-600">
+                        After you publish a class&apos;s results, its class teacher can change marks only while Marks Updation is on. Students see the changes straight away, and you get a notification for each one below.
+                    </p>
+                    {isError ? (
+                        <p className="mt-2 text-sm text-gray-600">The setting didn&apos;t load. <button onClick={() => refetch()} className="min-h-10 font-semibold text-purple-600 hover:underline">Try again</button></p>
+                    ) : (
+                        <p className="mt-2 text-sm font-medium text-gray-800">
+                            {isLoading ? "Loading…" : on ? "On for the whole school." : perClass ? `Off school-wide. On for ${perClass} ${perClass === 1 ? "class" : "classes"}; open a published class below to change it.` : "Off. To allow changes for one class, open its published results below."}
+                        </p>
+                    )}
+                </div>
+                <Switch on={on} disabled={isLoading || isError || saving} label="Marks Updation for the whole school" onChange={toggle} />
+            </div>
+        </section>
+    );
+}
+
+/** Notifications about marks changed after publication, unread first, 10 per page. */
+function MarksChanges() {
+    const { data, isLoading, isError, refetch } = useGetPrincipalNotificationsQuery(undefined, { pollingInterval: 60_000, refetchOnMountOrArgChange: true });
+    const [markRead, { isLoading: marking }] = useMarkPrincipalNotificationsReadMutation();
+    const [page, setPage] = useState(1);
+    const items = data ?? [];
+    const unread = items.filter((n) => !n.isRead).length;
+    const { pageCount, current, pageRows } = paginate(items, page);
+
+    const markAll = async () => {
+        try {
+            await markRead({}).unwrap();
+            toast.success("Marked all changes as read.");
+        } catch (err) {
+            toast.error(apiErrorMessage(err, "The changes weren't marked as read. Try again in a moment."));
+        }
+    };
+
+    return (
+        <section aria-labelledby="changes-title" className="overflow-hidden rounded-xl border-t-4 border-purple-600 bg-white shadow-md">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-4 sm:px-6">
+                <h2 id="changes-title" className="flex items-center gap-2 text-lg font-bold text-gray-800">
+                    <Bell size={18} className="shrink-0 text-purple-600" />Changes to published marks
+                    {unread > 0 && <span className="rounded-full bg-purple-600 px-2 py-0.5 text-xs font-semibold text-white">{unread} new</span>}
+                </h2>
+                {unread > 0 && <button onClick={markAll} disabled={marking} className="min-h-10 rounded-lg bg-gray-100 px-4 text-sm font-semibold text-gray-700 hover:bg-gray-200 disabled:opacity-50">Mark all as read</button>}
+            </div>
+            {isLoading ? (
+                <div className="flex justify-center py-10" role="status" aria-label="Loading changes"><Loader2 className="text-purple-600 motion-safe:animate-spin" /></div>
+            ) : isError ? (
+                <div className="px-4 py-10 text-center text-sm text-gray-500">
+                    <p>The changes didn&apos;t load. Try again in a moment.</p>
+                    <button onClick={() => refetch()} className="mt-2 min-h-10 font-semibold text-purple-600 hover:underline">Try again</button>
+                </div>
+            ) : items.length === 0 ? (
+                <p className="px-4 py-10 text-center text-sm text-gray-500 sm:px-6">No changes yet. When a class teacher changes marks after you publish, it shows here.</p>
+            ) : (
+                <>
+                    <ul className="divide-y divide-gray-100">
+                        {pageRows.map((n) => (
+                            <li key={n.id} className={`px-4 py-3 sm:px-6 ${n.isRead ? "" : "border-l-4 border-purple-500 bg-purple-50/50"}`}>
+                                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                                    <p className="text-sm font-semibold text-gray-800">{n.title}{!n.isRead && <span className="sr-only"> (new)</span>}</p>
+                                    <time dateTime={n.createdAt} className="shrink-0 text-xs text-gray-500">{dateTimeText(n.createdAt)}</time>
+                                </div>
+                                <p className="mt-1 wrap-break-word text-sm text-gray-600">{n.content}</p>
+                            </li>
+                        ))}
+                    </ul>
+                    <Pager total={items.length} page={current} pageCount={pageCount} onPage={setPage} noun="changes" />
+                </>
+            )}
+        </section>
+    );
 }
 
 export default function PrincipalResultsPage() {
@@ -70,8 +196,10 @@ export default function PrincipalResultsPage() {
         <div className="space-y-6">
             <div>
                 <h1 className="text-3xl font-bold text-gray-800">Results</h1>
-                <p className="mt-1 text-gray-500">Students see a report card only after you publish their class&apos;s results here.</p>
+                <p className="mt-1 text-gray-500">Students see a report card only after you publish their class&apos;s results here. Marks still blank when you publish show as empty on the report card.</p>
             </div>
+
+            <SchoolMarksUpdation />
 
             <div className="overflow-hidden rounded-xl border-t-4 border-purple-600 bg-white shadow-md">
                 <div className="flex flex-col gap-4 border-b border-gray-100 p-4 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
@@ -125,6 +253,8 @@ export default function PrincipalResultsPage() {
                 )}
             </div>
 
+            <MarksChanges />
+
             {openClass && <ResultDialog classroom={openClass} examType={examType} onClose={() => setOpenId(null)} />}
         </div>
     );
@@ -152,7 +282,7 @@ function ClassRow({ classroom, examType, onOpen }: RowProps) {
             ) : (
                 <>
                     <td className="px-6 py-4 text-sm tabular-nums text-gray-700">{marksText(data)}</td>
-                    <td className="px-6 py-4"><PhaseBadge phase={data.phase} /></td>
+                    <td className="px-6 py-4"><div className="flex flex-wrap gap-1.5"><PhaseBadge phase={data.phase} /><UpdationBadge phase={data.phase} classroomId={classroom.id} /></div></td>
                     <td className="px-6 py-4 text-sm text-gray-600">{nextText(data)}</td>
                 </>
             )}
@@ -169,6 +299,7 @@ function ClassEntry({ classroom, examType, onOpen }: RowProps) {
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <p className="text-sm font-semibold text-gray-800">{classroom.name}</p>
                     {data && <PhaseBadge phase={data.phase} />}
+                    {data && <UpdationBadge phase={data.phase} classroomId={classroom.id} />}
                 </div>
                 {isError ? (
                     <p className="mt-1 text-sm text-gray-600">Status didn&apos;t load. <button onClick={() => refetch()} className="min-h-10 font-semibold text-purple-600">Try again</button></p>
@@ -194,7 +325,20 @@ function ResultDialog({ classroom, examType, onClose }: { classroom: ClassroomSu
     const [submitReview, submitState] = useSubmitResultReviewMutation();
     const [publish, publishState] = usePublishResultsMutation();
     const [withdraw, withdrawState] = useWithdrawResultsMutation();
+    const updationQ = useGetMarksUpdationQuery();
+    const [updateUpdation, updationState] = useUpdateMarksUpdationMutation();
     const busy = submitState.isLoading || publishState.isLoading || withdrawState.isLoading;
+    const schoolUpdation = !!updationQ.data?.school;
+    const classUpdation = !!updationQ.data?.classroomIds.includes(classroom.id);
+
+    const handleClassUpdation = async (enabled: boolean) => {
+        try {
+            await updateUpdation({ enabled, classroomId: classroom.id }).unwrap();
+            toast.success(enabled ? `Marks Updation turned on for ${classroom.name}.` : `Marks Updation turned off for ${classroom.name}.`);
+        } catch (err) {
+            toast.error(apiErrorMessage(err, "Marks Updation wasn't changed. Try again in a moment."));
+        }
+    };
 
     const [when, setWhen] = useState<"now" | "later">("now");
     const [time, setTime] = useState("");
@@ -272,12 +416,33 @@ function ResultDialog({ classroom, examType, onClose }: { classroom: ClassroomSu
                     ) : (
                         <>
                             <p className="text-sm text-gray-700">
-                                {data.phase === "PUBLISHED" ? <>Students can see these results.{data.publishedAt ? <> Published on <strong>{dateTimeText(data.publishedAt)}</strong>.</> : null} To correct something, withdraw them, fix the marks, then publish again.</>
+                                {data.phase === "PUBLISHED" ? <>Students can see these results.{data.publishedAt ? <> Published on <strong>{dateTimeText(data.publishedAt)}</strong>.</> : null} The class teacher can change marks only while Marks Updation is on; students see each change straight away and you are notified.</>
                                     : data.phase === "SCHEDULED" ? <>Students will see these results on <strong>{data.scheduledAt ? dateTimeText(data.scheduledAt) : "the chosen date"}</strong>. To change the time, cancel the release and publish again.</>
                                         : data.phase === "IN_REVIEW" ? <>These results are with you for review. Students can&apos;t see them until you publish.</>
-                                            : data.canSubmitReview ? <>Every mark is entered. Move the results to review, then publish them.</>
-                                                : <>Students can&apos;t see these results. They can go to review once every mark is entered.</>}
+                                            : !data.canSubmitReview ? <>Students can&apos;t see these results. They can go to review once the class has subjects and students.</>
+                                                : data.marks.isComplete ? <>Every mark is entered. Move the results to review, then publish them.</>
+                                                    : <>Some marks are still blank. You can move the results to review and publish them anyway; blank marks show as empty on the report card.</>}
                             </p>
+
+                            {(data.phase === "PUBLISHED" || data.phase === "SCHEDULED") && (
+                                <div className="flex items-start justify-between gap-4 rounded-lg border border-purple-100 bg-purple-50/60 p-3 sm:p-4">
+                                    <div className="min-w-0 text-sm">
+                                        <p className="font-semibold text-gray-800">Marks Updation for {classroom.name}</p>
+                                        <p className="mt-0.5 text-gray-600">
+                                            {updationQ.isError ? "The setting didn't load. Close and open this again."
+                                                : schoolUpdation ? "On for the whole school, so the class teacher can change these marks. Turn it off at the top of the Results page."
+                                                    : classUpdation ? "On: the class teacher can change these marks. Turn it off when the corrections are done."
+                                                        : "Off: these marks can't be changed. Turn it on to let the class teacher correct them."}
+                                        </p>
+                                    </div>
+                                    <Switch
+                                        on={schoolUpdation || classUpdation}
+                                        disabled={updationQ.isLoading || updationQ.isError || schoolUpdation || updationState.isLoading}
+                                        label={`Marks Updation for ${classroom.name}`}
+                                        onChange={handleClassUpdation}
+                                    />
+                                </div>
+                            )}
 
                             {data.phase === "IN_REVIEW" && (
                                 <fieldset>
@@ -307,10 +472,10 @@ function ResultDialog({ classroom, examType, onClose }: { classroom: ClassroomSu
                                 </fieldset>
                             )}
 
-                            {entryOpen && data.phase !== "DRAFT" && (
+                            {entryOpen && data.phase === "IN_REVIEW" && (
                                 <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
                                     <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-                                    <span>{exam} marks entry is still open, so teachers can change marks after you publish. You can close it on the Home page.</span>
+                                    <span>{exam} marks entry is still open, so the class teacher can change marks while you review. Once you publish, changes need Marks Updation.</span>
                                 </p>
                             )}
 
@@ -325,8 +490,8 @@ function ResultDialog({ classroom, examType, onClose }: { classroom: ClassroomSu
                                 ) : (
                                     <>
                                         <p className="mt-1 text-sm text-gray-600">
-                                            {studentsWord(missing)} of {data.marks.totalStudents} still {missing === 1 ? "has" : "have"} marks missing.
-                                            {data.phase !== "DRAFT" && " They won't see a report card until those are entered."}
+                                            {studentsWord(missing)} of {data.marks.totalStudents} still {missing === 1 ? "has" : "have"} blank marks.
+                                            {" Those show as empty on the report card."}
                                         </p>
                                         <ul className="mt-2 divide-y divide-gray-100 border-y border-gray-100">
                                             {data.marks.incomplete.map((s) => (

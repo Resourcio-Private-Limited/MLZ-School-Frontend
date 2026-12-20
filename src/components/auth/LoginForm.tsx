@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { SESSION_END_KEY } from "@/redux/api/baseApi";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Eye, EyeOff, ArrowLeft } from "lucide-react";
@@ -46,7 +47,16 @@ export default function LoginForm({
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
+    const [sessionEnded, setSessionEnded] = useState<string | null>(null);
     const router = useRouter();
+
+    // Shown once after an automatic logout (see SessionKeeper), so the person knows why they are here.
+    useEffect(() => {
+        const reason = sessionStorage.getItem(SESSION_END_KEY);
+        if (!reason) return;
+        sessionStorage.removeItem(SESSION_END_KEY);
+        setSessionEnded(reason === "idle" ? "You were logged out after 10 minutes without activity. Log in again to continue." : "Your session ended. Log in again to continue.");
+    }, []);
 
     const [login] = useLoginMutation();
 
@@ -168,6 +178,13 @@ export default function LoginForm({
                         </h2>
                         <p className="text-slate-500">Sign in to access your {roleLabel.toLowerCase()} dashboard</p>
                     </div>
+
+                    {sessionEnded && !error && (
+                        <div role="status" className="bg-amber-50 text-amber-900 p-4 rounded-xl mb-6 text-sm border border-amber-200 flex items-center gap-3">
+                            <div className="w-2 h-2 shrink-0 bg-amber-500 rounded-full"></div>
+                            {sessionEnded}
+                        </div>
+                    )}
 
                     {error && (
                         <div className="bg-red-50 text-red-600 p-4 rounded-xl mb-6 text-sm border border-red-100 flex items-center gap-3">
