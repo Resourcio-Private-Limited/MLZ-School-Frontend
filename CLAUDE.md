@@ -34,7 +34,7 @@ The short version:
   - Copy must be honest about what the backend really does.
   - Errors say what to do next.
   - Long lists get search, filters and pagination (10 per page).
-- **Permissions shown in the UI** (the client asked for these; see `docs/backend-changes-required.md` for the server side):
+- **Permissions shown in the UI** (the client asked for these; see `docs/remaining-work.md` for what is still open):
   - Principals, teachers and students can't edit their own profile or photo.
   - The principal never sees student passwords.
   - Only the class teacher edits marks.
@@ -47,5 +47,5 @@ The short version:
 - The app is light-only. Don't add `prefers-color-scheme` dark styles; `dark:` classes apply only under a `.dark` class.
 - Portal layouts render children only after their localStorage auth check, so a lazy `useState` that reads `localStorage` is safe inside portal pages.
 - Don't change the auth checks in the portal layouts while doing UI work.
-- Backend gaps found by the client review are listed in `docs/backend-changes-required.md`. Don't build UI against endpoints that don't exist.
+- Open items (website and backend) are listed in `docs/remaining-work.md`. Don't build UI against endpoints that don't exist.
 - Commit or push only when asked.
