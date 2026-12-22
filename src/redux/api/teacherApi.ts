@@ -68,8 +68,8 @@ export interface ClassStudent {
   rollNumber: string | null;
   classRoll?: number | null;
   attendance: string | null;
-  overallGrade: string | null;
-  lastExam: { name: string; examDate: string } | null;
+  /** Present days out of registers marked this session (from 1 April); null before the first register. */
+  attendancePercentage: number | null;
 }
 
 export interface MessageRecipient {

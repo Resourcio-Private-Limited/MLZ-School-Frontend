@@ -7,10 +7,9 @@ import { useGetClassStudentsQuery, type ClassStudent } from "@/redux/api/teacher
 import { byRoll, rollOf } from "@/lib/roll";
 import { paginate } from "@/components/teacher/helpers";
 import { OldPager } from "@/components/teacher/OldControls";
-import { useMonthAttendance } from "@/components/teacher/attendanceSummary";
 import { UnreadDot, useUnreadMessages } from "@/components/messages/unread";
 
-// The one measure shown per student: attendance this month (present days / registers marked).
+// The one measure shown per student: attendance this school session (from 1 April), worked out by the server.
 function pctTone(pct: number) {
     if (pct >= 90) return "bg-green-100 text-green-800";
     if (pct >= 75) return "bg-amber-100 text-amber-800";
@@ -23,7 +22,6 @@ export default function StudentListPage({ params }: { params: Promise<{ id: stri
     const [page, setPage] = useState(1);
 
     const { data: students = [], isLoading, isError, refetch } = useGetClassStudentsQuery(classroomId);
-    const attendance = useMonthAttendance(classroomId);
     const { unreadIds } = useUnreadMessages();
 
     // Sorted by the class roll (the number marks entry and attendance show), then the admission roll.
@@ -37,16 +35,9 @@ export default function StudentListPage({ params }: { params: Promise<{ id: stri
     const messageHref = (s: ClassStudent) => `/teacher/messages?to=${encodeURIComponent(s.userId)}`;
 
     const attendanceValue = (s: ClassStudent) => {
-        if (attendance.loading) return <span className="text-sm text-gray-400">…</span>;
-        const pct = attendance.percentOf(s.id);
-        const days = attendance.daysOf(s.id);
-        if (pct === null || !days) return <span className="text-sm text-gray-500">No register yet</span>;
-        return (
-            <span className="inline-flex items-center gap-2">
-                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-bold ${pctTone(pct)}`}>{pct}%</span>
-                <span className="text-xs text-gray-500">{days.present} of {days.days} days</span>
-            </span>
-        );
+        const pct = s.attendancePercentage;
+        if (pct == null) return <span className="text-sm text-gray-500">No register yet</span>;
+        return <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-bold ${pctTone(pct)}`}>{pct}%</span>;
     };
 
     const messageLink = (s: ClassStudent, block = false) => (
@@ -116,7 +107,7 @@ export default function StudentListPage({ params }: { params: Promise<{ id: stri
                 {!isLoading && !isError && (
                     <p className="text-sm text-gray-500 md:text-right">
                         {students.length.toLocaleString("en-IN")} {students.length === 1 ? "student" : "students"}, sorted by roll number.
-                        {" "}Attendance is for {attendance.monthLabel}: days present out of the {attendance.markedDays} {attendance.markedDays === 1 ? "register" : "registers"} marked so far.
+                        {" "}Attendance is for this session (from 1 April): days present out of the registers marked so far.
                     </p>
                 )}
             </div>
@@ -149,7 +140,7 @@ export default function StudentListPage({ params }: { params: Promise<{ id: stri
                                     <tr>
                                         <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Student Name</th>
                                         <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Roll No</th>
-                                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Attendance ({attendance.monthLabel})</th>
+                                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Attendance (this session)</th>
                                         <th className="px-6 py-4 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
                                     </tr>
                                 </thead>
