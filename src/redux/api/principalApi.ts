@@ -80,6 +80,13 @@ export interface ClassroomStudent {
     feeStatus?: 'CLEARED' | 'PENDING' | 'OVERDUE';
 }
 
+/** One day of a student's attendance register (GET /principal/students/:id, `attendance`). */
+export interface StudentAttendanceRecord {
+    id: string;
+    date: string;
+    status: 'PRESENT' | 'ABSENT';
+}
+
 export interface AdmitCardScheduleEntry {
     subjectId: string;
     subjectName: string;
@@ -347,6 +354,22 @@ export const principalApi = baseApi.injectEndpoints({
             invalidatesTags: (_result, _error, arg) => ['StudentDetail', { type: 'ClassroomStudents', id: arg.classroomId }],
         }),
 
+        // A student's attendance register, newest first, from the full student record.
+        getStudentAttendance: builder.query<StudentAttendanceRecord[], string>({
+            query: (studentId) => ({ url: `/principal/students/${studentId}`, method: 'GET' }),
+            transformResponse: (response: { attendance?: StudentAttendanceRecord[] }) => response.attendance ?? [],
+            providesTags: (_result, _error, studentId) => [{ type: 'Attendance', id: studentId }],
+        }),
+        // Correct one day (PATCH) or add a day the class teacher missed (POST, recorded under the class teacher).
+        updateStudentAttendance: builder.mutation<unknown, { studentId: string; attendanceId: string; status: 'PRESENT' | 'ABSENT' }>({
+            query: ({ studentId, attendanceId, status }) => ({ url: `/principal/students/${studentId}/attendance/${attendanceId}`, method: 'PATCH', body: { status } }),
+            invalidatesTags: (_result, _error, arg) => [{ type: 'Attendance', id: arg.studentId }],
+        }),
+        addStudentAttendance: builder.mutation<unknown, { studentId: string; date: string; status: 'PRESENT' | 'ABSENT'; teacherId: string }>({
+            query: ({ studentId, ...body }) => ({ url: `/principal/students/${studentId}/attendance`, method: 'POST', body }),
+            invalidatesTags: (_result, _error, arg) => [{ type: 'Attendance', id: arg.studentId }],
+        }),
+
         getStudentAdmitCardPreview: builder.query<AdmitCardPreview, { studentId: string; examType: string }>({
             query: ({ studentId, examType }) => ({
                 url: `/principal/students/${studentId}/admit-card-preview?examType=${encodeURIComponent(examType)}`,
@@ -472,6 +495,9 @@ export const {
     useUpdateSubjectMutation,
     useDeleteSubjectMutation,
     useUploadStudentPhotoMutation,
+    useGetStudentAttendanceQuery,
+    useUpdateStudentAttendanceMutation,
+    useAddStudentAttendanceMutation,
     useGetStudentAdmitCardPreviewQuery,
     useCreateAdmitCardMutation,
     useRollArrangeByNameMutation,

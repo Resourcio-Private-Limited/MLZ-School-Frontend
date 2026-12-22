@@ -1,16 +1,18 @@
 "use client";
 
-import { X, User, BookOpen, DollarSign, CheckCircle, XCircle, AlertCircle, Loader2, Pencil } from "lucide-react";
+import { X, User, BookOpen, DollarSign, CheckCircle, XCircle, AlertCircle, Loader2, Pencil, CalendarCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import toast from 'react-hot-toast';
 import { useGetStudentDetailQuery, useUpdateExamEligibilityMutation, type StudentDetailResponse } from "@/redux/api/accountsApi";
-import { useUpdateStudentAcademicMutation, useUpdateStudentPersonalMutation, useUploadStudentPhotoMutation } from "@/redux/api/principalApi";
+import { useAddStudentAttendanceMutation, useGetStudentAttendanceQuery, useUpdateStudentAcademicMutation, useUpdateStudentAttendanceMutation, useUpdateStudentPersonalMutation, useUploadStudentPhotoMutation, type StudentAttendanceRecord } from "@/redux/api/principalApi";
 import { apiErrorMessage } from "@/lib/apiError";
 import { emailIssue, phoneIssue } from "@/lib/validation";
+import { todayLocal } from "@/lib/dates";
 import ModalShell from "@/components/principal/ModalShell";
 import PhotoUpload from "@/components/PhotoUpload";
+import { Pager, paginate } from "@/components/principal/helpers";
 
-export type StudentTab = 'personal' | 'academic' | 'fees';
+export type StudentTab = 'personal' | 'academic' | 'attendance' | 'fees';
 
 const rupees = (n: number | null | undefined) => (typeof n === "number" ? `₹${n.toLocaleString("en-IN")}` : "N/A");
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -20,6 +22,7 @@ const panel = "bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90dvh] ove
 export default function StudentDetailModal({
     studentId,
     photo,
+    classTeacherId,
     onClose,
     onStudentUpdate,
     initialTab = 'personal',
@@ -27,6 +30,8 @@ export default function StudentDetailModal({
     studentId: string;
     /** From the class list: the student-detail response doesn't carry the photo. */
     photo?: string | null;
+    /** The class teacher's id: a day the principal adds is recorded under the class teacher. */
+    classTeacherId?: string | null;
     onClose: () => void;
     onStudentUpdate?: () => void;
     initialTab?: StudentTab;
@@ -38,6 +43,7 @@ export default function StudentDetailModal({
     const tabs = [
         { id: 'personal' as StudentTab, label: 'Personal', short: 'Personal', icon: User },
         { id: 'academic' as StudentTab, label: 'Academic & Eligibility', short: 'Eligibility', icon: BookOpen },
+        { id: 'attendance' as StudentTab, label: 'Attendance', short: 'Attendance', icon: CalendarCheck },
         { id: 'fees' as StudentTab, label: 'Fees', short: 'Fees', icon: DollarSign },
     ];
 
@@ -135,6 +141,7 @@ export default function StudentDetailModal({
                         ? <EditDetails student={student} onCancel={() => setEditing(false)} onSaved={saved} />
                         : <PersonalTab student={student} photo={photo} onEdit={() => setEditing(true)} />)}
                     {activeTab === 'academic' && <AcademicTab student={student} onChanged={saved} />}
+                    {activeTab === 'attendance' && <AttendanceTab student={student} classTeacherId={classTeacherId ?? null} />}
                     {activeTab === 'fees' && <FeesTab student={student} />}
                 </div>
 
@@ -423,6 +430,147 @@ function AcademicTab({ student, onChanged }: { student: StudentDetailResponse; o
                     <Item label="Annual charges" value={rupees(student.feeStructure?.annualCharges)} />
                     <Item label="Transport" value={student.transportOpted ? 'Opted' : 'Not opted'} />
                 </Section>
+            </div>
+        </div>
+    );
+}
+
+// ─── Attendance (PATCH and POST /principal/students/:id/attendance) ─────
+
+const localDayKey = (value: string) => {
+    const d = new Date(value);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const dayText = (value: string) => new Date(value).toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
+
+function AttendanceTab({ student, classTeacherId }: { student: StudentDetailResponse; classTeacherId: string | null }) {
+    const { data: records = [], isLoading, isError, refetch } = useGetStudentAttendanceQuery(student.studentId);
+    const [updateAttendance] = useUpdateStudentAttendanceMutation();
+    const [addAttendance, { isLoading: adding }] = useAddStudentAttendanceMutation();
+    const [savingId, setSavingId] = useState<string | null>(null);
+    const [page, setPage] = useState(1);
+    const [newDay, setNewDay] = useState("");
+    const [newStatus, setNewStatus] = useState<'PRESENT' | 'ABSENT'>('PRESENT');
+
+    const present = records.filter((r) => r.status === 'PRESENT').length;
+    const { pageCount, current, pageRows } = paginate(records, page);
+
+    const toggle = async (record: StudentAttendanceRecord) => {
+        const status = record.status === 'PRESENT' ? 'ABSENT' : 'PRESENT';
+        setSavingId(record.id);
+        try {
+            await updateAttendance({ studentId: student.studentId, attendanceId: record.id, status }).unwrap();
+            toast.success(`${dayText(record.date)} changed to ${status === 'PRESENT' ? 'present' : 'absent'}.`);
+        } catch (err) {
+            toast.error(apiErrorMessage(err, "Attendance not changed. Try again in a moment."));
+        } finally {
+            setSavingId(null);
+        }
+    };
+
+    const add = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!classTeacherId) return;
+        if (!newDay) {
+            toast.error("Choose the date to add.");
+            return;
+        }
+        if (newDay > todayLocal()) {
+            toast.error("The date can't be in the future.");
+            return;
+        }
+        if (records.some((r) => localDayKey(r.date) === newDay)) {
+            toast.error("That day is already in the register. Change it in the list below.");
+            return;
+        }
+        try {
+            await addAttendance({ studentId: student.studentId, date: newDay, status: newStatus, teacherId: classTeacherId }).unwrap();
+            toast.success(`${dayText(`${newDay}T12:00:00`)} added as ${newStatus === 'PRESENT' ? 'present' : 'absent'}.`);
+            setNewDay("");
+            setNewStatus('PRESENT');
+        } catch (err) {
+            toast.error(apiErrorMessage(err, "Day not added. Check the date and try again."));
+        }
+    };
+
+    if (isLoading) {
+        return (
+            <div className="flex items-center justify-center gap-2 py-10 text-gray-500" role="status">
+                <Loader2 size={20} className="motion-safe:animate-spin text-purple-600" /> Loading attendance...
+            </div>
+        );
+    }
+    if (isError) {
+        return (
+            <div className="py-10 text-center text-gray-600">
+                <p>The attendance register couldn&apos;t be loaded. Check your connection and try again.</p>
+                <button onClick={() => refetch()} className="mt-3 min-h-10 px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50">Try again</button>
+            </div>
+        );
+    }
+
+    return (
+        <div className="space-y-6">
+            <div className="rounded-lg border border-purple-200 bg-purple-50 p-4">
+                <p className="text-sm font-medium text-gray-600">Attendance so far</p>
+                <p className="mt-1 text-lg font-bold text-gray-900">
+                    {records.length === 0 ? "No register yet" : `${present} of ${records.length} days present (${Math.round((present / records.length) * 100)}%)`}
+                </p>
+            </div>
+
+            <form onSubmit={add} noValidate>
+                <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-gray-500">Add a missed day</h3>
+                {classTeacherId ? (
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                        <label className={`${labelCls} sm:w-48`}>Date
+                            <input type="date" value={newDay} max={todayLocal()} onChange={(e) => setNewDay(e.target.value)} className={fieldCls} />
+                        </label>
+                        <label className={`${labelCls} sm:w-40`}>Status
+                            <select value={newStatus} onChange={(e) => setNewStatus(e.target.value as 'PRESENT' | 'ABSENT')} className={fieldCls}>
+                                <option value="PRESENT">Present</option>
+                                <option value="ABSENT">Absent</option>
+                            </select>
+                        </label>
+                        <button type="submit" disabled={adding} className="min-h-10 px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 transition-colors font-medium">
+                            {adding ? "Adding..." : "Add day"}
+                        </button>
+                    </div>
+                ) : (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                        This class has no class teacher, so a day can&apos;t be added. A day is recorded under the class teacher: assign one first.
+                    </p>
+                )}
+            </form>
+
+            <div>
+                <h3 className="mb-2 text-sm font-semibold uppercase tracking-wider text-gray-500">Register</h3>
+                {records.length === 0 ? (
+                    <p className="rounded-lg border border-gray-200 px-4 py-6 text-center text-sm text-gray-500">No days have been marked for this student yet.</p>
+                ) : (
+                    <div className="rounded-lg border border-gray-200">
+                        <ul className="divide-y divide-gray-100">
+                            {pageRows.map((r) => (
+                                <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                                    <div className="flex min-w-0 items-center gap-3">
+                                        <span className="font-medium text-gray-900">{dayText(r.date)}</span>
+                                        <span className={`shrink-0 px-3 py-1 rounded-full text-xs font-semibold ${r.status === 'PRESENT' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                                            {r.status === 'PRESENT' ? 'Present' : 'Absent'}
+                                        </span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => toggle(r)}
+                                        disabled={savingId !== null}
+                                        className="min-h-10 rounded-lg border border-purple-300 px-3 text-sm font-medium text-purple-600 hover:bg-purple-50 disabled:opacity-50 transition-colors"
+                                    >
+                                        {savingId === r.id ? "Saving..." : r.status === 'PRESENT' ? "Mark absent" : "Mark present"}
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                        <Pager total={records.length} page={current} pageCount={pageCount} onPage={setPage} noun="days" />
+                    </div>
+                )}
             </div>
         </div>
     );
