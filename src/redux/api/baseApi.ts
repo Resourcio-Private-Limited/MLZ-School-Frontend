@@ -32,5 +32,5 @@ export const baseApi = createApi({
   reducerPath: 'baseApi',
   baseQuery: baseQueryWithSessionEnd,
   endpoints: () => ({}),
-  tagTypes: ['Auth', 'Classroom', 'Subject', 'Notices', 'Conversations', 'Messages', 'StudentDetail', 'ExamSchedule', 'PrincipalProfile', 'ClassAssessments', 'Announcements', 'ResultPublication', 'AdmitCardRelease', 'SchoolSettings', 'Attendance', 'SubjectAssignments', 'ClassroomStudents'],
+  tagTypes: ['Auth', 'Classroom', 'Subject', 'Notices', 'Conversations', 'Messages', 'StudentDetail', 'ExamSchedule', 'PrincipalProfile', 'ClassAssessments', 'Announcements', 'ResultPublication', 'AdmitCardRelease', 'SchoolSettings', 'Attendance', 'SubjectAssignments', 'ClassroomStudents', 'MarksUpdation', 'PrincipalNotifications'],
 });

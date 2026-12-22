@@ -162,6 +162,23 @@ export interface ResultPublication {
     canPublish: boolean;
 }
 
+/** Marks Updation: while on, class teachers can change published marks. */
+export interface MarksUpdation {
+    /** On for every class. */
+    school: boolean;
+    /** Classes it is on for individually. */
+    classroomIds: string[];
+}
+
+/** A notification for the principal, such as a change to published marks. */
+export interface PrincipalNotification {
+    id: string;
+    title: string;
+    content: string;
+    isRead: boolean;
+    createdAt: string;
+}
+
 export interface AdmitCardRelease {
     classroomId: string;
     examType: ResultExamType;
@@ -362,6 +379,39 @@ export const principalApi = baseApi.injectEndpoints({
             invalidatesTags: (_result, _error, arg) => [{ type: 'ResultPublication', id: `${arg.classroomId}:${arg.examType}` }],
         }),
 
+        // ── Marks Updation (changing published marks) ──
+        getMarksUpdation: builder.query<MarksUpdation, void>({
+            query: () => '/principal/marks-updation',
+            providesTags: ['MarksUpdation'],
+        }),
+
+        /** Leave classroomId out to switch it for the whole school. */
+        updateMarksUpdation: builder.mutation<MarksUpdation, { enabled: boolean; classroomId?: string }>({
+            query: (body) => ({ url: '/principal/marks-updation', method: 'PATCH', body }),
+            // The response is the new state: show it straight away, together with the success message.
+            async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+                try {
+                    const { data } = await queryFulfilled;
+                    dispatch(principalApi.util.updateQueryData('getMarksUpdation', undefined, () => data));
+                } catch {
+                    // The page shows the error; the switch keeps its old position.
+                }
+            },
+            invalidatesTags: ['ClassAssessments'],
+        }),
+
+        // ── Notifications (changes to published marks), newest first ──
+        getPrincipalNotifications: builder.query<PrincipalNotification[], void>({
+            query: () => '/principal/notifications',
+            providesTags: ['PrincipalNotifications'],
+        }),
+
+        /** Leave ids out to mark every notification read. */
+        markPrincipalNotificationsRead: builder.mutation<{ updated: number }, { ids?: string[] }>({
+            query: (body) => ({ url: '/principal/notifications/read', method: 'PATCH', body }),
+            invalidatesTags: ['PrincipalNotifications'],
+        }),
+
         // ── Admit-card release (applies to cards already generated) ──
         getAdmitCardRelease: builder.query<AdmitCardRelease, { classroomId: string; examType: ResultExamType }>({
             query: (params) => ({ url: '/principal/admit-cards/release', method: 'GET', params }),
@@ -420,6 +470,10 @@ export const {
     useCreateAdmitCardMutation,
     useRollArrangeByNameMutation,
     useGetResultPublicationQuery,
+    useGetMarksUpdationQuery,
+    useUpdateMarksUpdationMutation,
+    useGetPrincipalNotificationsQuery,
+    useMarkPrincipalNotificationsReadMutation,
     useSubmitResultReviewMutation,
     usePublishResultsMutation,
     useWithdrawResultsMutation,

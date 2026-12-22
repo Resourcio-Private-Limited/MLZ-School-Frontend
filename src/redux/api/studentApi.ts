@@ -218,7 +218,7 @@ export interface ReportCardExamStatus {
   status: 'DRAFT' | 'IN_REVIEW' | 'SCHEDULED' | 'PUBLISHED';
   scheduledAt: string | null;
   publishedAt: string | null;
-  /** True once the marks are complete and the principal has published them. */
+  /** True once the principal has published the results (and any release time has passed). Blank marks show as empty cells. */
   released: boolean;
 }
 

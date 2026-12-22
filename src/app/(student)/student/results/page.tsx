@@ -420,7 +420,6 @@ function statusText(status: ReportCardExamStatus) {
     if (status.released) return "Result published";
     if (status.status === "SCHEDULED" && status.scheduledAt) return `Releases on ${dateTimeText(status.scheduledAt)}`;
     if (status.status === "IN_REVIEW") return "The school is reviewing the results";
-    if (status.status === "PUBLISHED") return "Published for your class. Some of your marks are still to be entered.";
     return "Result not published yet";
 }
 

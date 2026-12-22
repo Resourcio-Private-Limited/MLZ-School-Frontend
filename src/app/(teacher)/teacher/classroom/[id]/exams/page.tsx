@@ -3,7 +3,7 @@
 import { use, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { ArrowLeft, CheckCircle2, ClipboardEdit, Eye, FileSpreadsheet, Lock, MessageSquareText, Save, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardEdit, Eye, FileSpreadsheet, Lock, MessageSquareText, Save, X } from "lucide-react";
 import {
     useGetClassAssessmentsQuery,
     useSaveStudentAssessmentMutation,
@@ -125,7 +125,21 @@ export default function ExamMarksPage({ params }: { params: Promise<{ id: string
                 </div>
             )}
 
-            {data && data.isClassTeacher && !data.entryEnabled && (
+            {data && data.isClassTeacher && data.resultsPublished && !data.entryEnabled && (
+                <div className="flex gap-3 rounded-xl border border-gray-200 bg-gray-50 p-4 text-gray-800">
+                    <Lock size={20} className="mt-0.5 shrink-0" />
+                    <p className="text-sm">The principal has {data.resultPhase === "SCHEDULED" ? "scheduled the release of" : "published"} these <strong>{examLabel}</strong> results. Marks can be changed only when the principal turns on Marks Updation for this class.</p>
+                </div>
+            )}
+
+            {data && data.isClassTeacher && data.resultsPublished && data.entryEnabled && (
+                <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+                    <AlertTriangle size={20} className="mt-0.5 shrink-0" />
+                    <p className="text-sm"><strong>Marks Updation is on.</strong> {data.resultPhase === "SCHEDULED" ? "Students will see your changes when the results are released" : "Students see your changes straight away"}, and the principal is notified of each change.</p>
+                </div>
+            )}
+
+            {data && data.isClassTeacher && !data.resultsPublished && !data.entryEnabled && (
                 <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
                     <Lock size={20} className="mt-0.5 shrink-0" />
                     <p className="text-sm">The principal has not enabled marks entry for the <strong>{examLabel} exam</strong>. You can view the marks already entered, but changes cannot be saved until it is enabled.</p>
@@ -152,7 +166,7 @@ export default function ExamMarksPage({ params }: { params: Promise<{ id: string
                         <h2 className="text-xl font-bold">{examLabel} Exam — Student Marks</h2>
                         <p className="text-sm text-emerald-100">
                             {data ? `${data.subjects.length} subject(s). ` : ""}
-                            {data && !data.isClassTeacher
+                            {data && !canEdit
                                 ? "Open a student to view their marks."
                                 : "Open a student to enter marks. Partial entries can be saved and completed later."}
                         </p>
