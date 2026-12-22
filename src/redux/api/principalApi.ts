@@ -102,6 +102,9 @@ export interface AdmitCardPreview {
 
 export interface StudentListItem {
     studentId: string;
+    /** The student's login id: messages to the student are addressed to it. */
+    userId: string;
+    isActive?: boolean;
     admissionNumber: string;
     fullName: string;
     classroomId: string;
