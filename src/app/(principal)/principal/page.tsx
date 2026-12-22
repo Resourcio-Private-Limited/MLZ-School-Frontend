@@ -178,7 +178,7 @@ export default function PrincipalHomePage() {
         }
         setSaving(true);
         try {
-            await createClassroom({ name: generatedName, grade: newClassroom.grade, section: newSection, capacity, classType: classTypeFor(newClassroom.grade) }).unwrap();
+            await createClassroom({ name: generatedName, grade: newClassroom.grade, section: newSection, capacity, classType: classTypeFor(newClassroom.grade), description: newDescription || undefined }).unwrap();
             toast.success(`${generatedName} created.`);
             closeCreate();
         }
@@ -453,7 +453,7 @@ function ClassroomGrid({ rows, anchors, enrolledIn, onSettings, onDelete }: { ro
                                 </div>
 
                                 <Link href={`/principal/classroom/${cls.id}`} className="block flex-1">
-                                    <h3 className="text-xl font-bold text-gray-800 mb-1">{cls.name}</h3>
+                                    <h3 className="text-xl font-bold text-gray-800 mb-1">{cls.displayName ?? cls.name}</h3>
                                     <p className="text-purple-600 font-medium text-sm mb-4">{getLevel(cls.grade)}</p>
 
                                     <div className="space-y-3 pt-4 border-t border-gray-100">

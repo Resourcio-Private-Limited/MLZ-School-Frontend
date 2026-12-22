@@ -46,6 +46,9 @@ export interface PrincipalFullProfile {
 export interface ClassroomSummary {
     id: string;
     name: string;
+    /** The name with the optional description in brackets: "Class 7 - Section E (Science Section)". */
+    displayName?: string;
+    description?: string | null;
     grade: string;
     section: string;
     classType: 'PRIMARY' | 'SECONDARY';
@@ -211,7 +214,7 @@ export const principalApi = baseApi.injectEndpoints({
             query: () => ({ url: '/principal/classrooms', method: 'GET' }),
             providesTags: ['Classroom'],
         }),
-        createClassroom: builder.mutation<ClassroomSummary, { name: string; grade: string; section: string; capacity: number; classType: 'PRIMARY' | 'SECONDARY' }>({
+        createClassroom: builder.mutation<ClassroomSummary, { name: string; grade: string; section: string; capacity: number; classType: 'PRIMARY' | 'SECONDARY'; description?: string }>({
             query: (body) => ({ url: '/principal/classrooms', method: 'POST', body }),
             invalidatesTags: ['Classroom'],
         }),
