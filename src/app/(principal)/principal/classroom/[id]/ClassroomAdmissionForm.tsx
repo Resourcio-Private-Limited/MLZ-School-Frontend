@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { X, User as UserIcon, Eye, EyeOff } from "lucide-react";
 import toast from 'react-hot-toast';
-import { useAddStudentMutation, type ClassroomSummary } from "@/redux/api/principalApi";
+import { useAddStudentMutation, useGetAllStudentsQuery, type ClassroomSummary } from "@/redux/api/principalApi";
 import { apiErrorMessage } from "@/lib/apiError";
 import { todayLocal } from "@/lib/dates";
 import { aadhaarIssue, emailIssue, passwordIssue, phoneIssue } from "@/lib/validation";
@@ -26,14 +26,20 @@ export default function ClassroomAdmissionForm({
     const [addStudent, { isLoading }] = useAddStudentMutation();
     const [showPassword, setShowPassword] = useState(false);
 
+    const { data: allStudents } = useGetAllStudentsQuery(undefined, { refetchOnMountOrArgChange: true });
+
     const currentYear = new Date().getFullYear();
 
-    const generateAdmissionNo = () => {
-        const suffix = String(Math.floor(Math.random() * 9999)).padStart(4, '0');
-        return `MLZS/${currentYear}/${classroomId.substring(0, 4).toUpperCase()}/${suffix}`;
+    // Admission numbers run in order across the school for each year: MLZS/2026/0001, 0002, …
+    // The server keeps the number unless someone took it meanwhile; then it gives the next free one.
+    const nextAdmissionNumber = (year: number) => {
+        const series = new RegExp(`^MLZS/${year}/(\\d+)$`);
+        const highest = (allStudents ?? []).reduce((max, s) => {
+            const match = series.exec(s.admissionNumber ?? "");
+            return match ? Math.max(max, Number(match[1])) : max;
+        }, 0);
+        return `MLZS/${year}/${String(highest + 1).padStart(4, "0")}`;
     };
-
-    const [admissionNumber] = useState(generateAdmissionNo);
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -56,9 +62,8 @@ export default function ClassroomAdmissionForm({
         const admissionDate = get("admissionDate") || todayLocal();
 
         const fatherName = get("fatherName");
-        const fatherContact = get("fatherContact");
         const motherName = get("motherName");
-        const motherContact = get("motherContact");
+        const parentContact = get("parentContact");
 
         // Transportation: "yes" → opted-in, "no" → not opted-in
         const transportOpted = get("transportOpted") === "yes";
@@ -74,8 +79,7 @@ export default function ClassroomAdmissionForm({
             ["Email", get("email") ? emailIssue(get("email")) : null],
             ["Primary contact", phoneIssue(primaryContact) ?? (primaryContact ? null : "Enter a contact number.")],
             ["Emergency contact", phoneIssue(secondaryContact)],
-            ["Father's phone", phoneIssue(fatherContact)],
-            ["Mother's phone", phoneIssue(motherContact)],
+            ["Parent contact number", phoneIssue(parentContact)],
             ["Aadhaar number", aadhaarIssue(aadharNo)],
         ];
         const firstIssue = issues.find(([, issue]) => issue);
@@ -86,17 +90,17 @@ export default function ClassroomAdmissionForm({
 
         const email = get("email") || `${fullName.toLowerCase().replace(/\s+/g, '.')}@student.mlzs.edu.in`;
 
-        // Combine parents into parentName / parentContact columns
+        // Both parents' names share the parentName column; there is one parent contact number.
         const combinedParentName = [fatherName, motherName].filter(Boolean).join(" / ");
-        const combinedParentContact = [fatherContact, motherContact].filter(Boolean).join(" / ");
+        const admissionYear = Number(admissionDate.slice(0, 4)) || currentYear;
 
         try {
-            await addStudent({
+            const created = await addStudent({
                 userEmail: email,
                 password,
-                admissionNumber,
+                admissionNumber: nextAdmissionNumber(admissionYear),
                 admissionDate,
-                admissionYear: Number(admissionDate.slice(0, 4)) || currentYear,
+                admissionYear,
                 fullName,
                 dob,
                 gender,
@@ -109,12 +113,14 @@ export default function ClassroomAdmissionForm({
                 aadharNo: aadharNo || undefined,
                 identificationMark: identificationMark || undefined,
                 parentName: combinedParentName || undefined,
-                parentContact: combinedParentContact || undefined,
+                parentContact: parentContact || undefined,
                 transportOpted,
                 classroomId,
-            }).unwrap();
+            }).unwrap() as { admissionNumber?: string };
 
-            toast.success(`${fullName} admitted to ${classroom.name}.`);
+            toast.success(created?.admissionNumber
+                ? `${fullName} admitted to ${classroom.name}. Admission number ${created.admissionNumber}.`
+                : `${fullName} admitted to ${classroom.name}.`);
             onSuccess();
         } catch (err) {
             toast.error(apiErrorMessage(err, "Couldn't admit the student. Check the details and try again."));
@@ -138,7 +144,7 @@ export default function ClassroomAdmissionForm({
                 <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
                     <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
                     <p className="rounded-lg bg-gray-50 border border-gray-200 px-4 py-3 text-sm text-gray-600">
-                        Admission number <span className="font-semibold text-gray-900">{admissionNumber}</span> will be given to this student.
+                        The next admission number in order (for example <span className="font-semibold text-gray-900">{nextAdmissionNumber(currentYear)}</span>) is given when you save.
                     </p>
 
                     {/* Login Credentials */}
@@ -254,16 +260,12 @@ export default function ClassroomAdmissionForm({
                                 <input id="adm-fatherName" name="fatherName" className={input} placeholder="e.g. Mr. Rajesh Kumar" />
                             </div>
                             <div>
-                                <label htmlFor="adm-fatherContact" className={label}>Father&apos;s Contact No.</label>
-                                <input id="adm-fatherContact" name="fatherContact" type="tel" className={input} placeholder="+91..." />
-                            </div>
-                            <div>
                                 <label htmlFor="adm-motherName" className={label}>Mother&apos;s Name</label>
                                 <input id="adm-motherName" name="motherName" className={input} placeholder="e.g. Mrs. Priya Kumar" />
                             </div>
                             <div>
-                                <label htmlFor="adm-motherContact" className={label}>Mother&apos;s Contact No.</label>
-                                <input id="adm-motherContact" name="motherContact" type="tel" className={input} placeholder="+91..." />
+                                <label htmlFor="adm-parentContact" className={label}>Parent Contact No.</label>
+                                <input id="adm-parentContact" name="parentContact" type="tel" className={input} placeholder="+91..." />
                             </div>
                         </div>
                     </div>
