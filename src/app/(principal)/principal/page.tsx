@@ -570,7 +570,9 @@ function ClassroomSettingsModal({ classroom, teachers, onClose }: { classroom: C
     const handleEditSubject = (subject: SubjectSummary) => {
         setEditingSubjectId(subject.id);
         setEditingSubjectName(subject.name);
-        setEditingSubjectTeacherId(subject.teachers[0]?.id || "");
+        // Empty: keep the current teachers. Sending a teacherId replaces all of them,
+        // so a rename alone must not send one (it used to drop co-teachers).
+        setEditingSubjectTeacherId("");
     };
 
     const handleSaveSubjectEdit = async () => {
@@ -704,13 +706,16 @@ function ClassroomSettingsModal({ classroom, teachers, onClose }: { classroom: C
                                                             onChange={(e) => setEditingSubjectTeacherId(e.target.value)}
                                                             className="w-full min-h-10 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none"
                                                         >
-                                                            <option value="">Keep current teacher</option>
+                                                            <option value="">{subj.teachers.length ? `Keep ${subj.teachers.map(teacherLabel).join(", ")}` : "No teacher assigned"}</option>
                                                             {teachersForEdit(subj).map((t) => (
                                                                 <option key={t.id} value={t.id}>
                                                                     {teacherLabel(t)}
                                                                 </option>
                                                             ))}
                                                         </select>
+                                                        {subj.teachers.length > 1 && editingSubjectTeacherId && (
+                                                            <p className="text-xs text-amber-700">This replaces all {subj.teachers.length} teachers of {subj.name} with the one you chose.</p>
+                                                        )}
                                                         <div className="flex items-center gap-2">
                                                             <Tooltip content="Save" side="top">
                                                             <button
