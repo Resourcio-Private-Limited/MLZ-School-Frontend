@@ -245,12 +245,25 @@ export interface StudentReportCardEntry {
   available: boolean;
 }
 
+export interface StudentNotification {
+  id: string;
+  title: string;
+  content: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
 export const studentApi = baseApi.injectEndpoints({
   // Dev hot reload can evaluate this module twice; re-injecting the same endpoints is expected there.
   overrideExisting: process.env.NODE_ENV === "development",
   endpoints: (builder) => ({
     getProfile: builder.query<StudentProfileResponse, void>({
       query: () => ({ url: '/student/profile', method: 'GET' }),
+    }),
+
+    // GET /student/notifications: newest first (today these are new class announcements).
+    getNotifications: builder.query<StudentNotification[], void>({
+      query: () => ({ url: '/student/notifications', method: 'GET' }),
     }),
 
     getDashboard: builder.query<DashboardResponse, void>({
@@ -306,6 +319,7 @@ export const studentApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetNotificationsQuery,
   useGetProfileQuery,
   useGetDashboardQuery,
   useGetExamsQuery,
