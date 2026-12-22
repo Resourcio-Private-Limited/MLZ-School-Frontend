@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Eye, EyeOff, ArrowLeft } from "lucide-react";
 import { useLoginMutation } from "@/redux/api/authApi";
 import { setCredentials } from "@/redux/slices/authSlice";
 import { store } from "@/redux";
+import { takeSessionEndReason } from "@/lib/session";
 
 interface LoginFormProps {
     expectedRole: string;
@@ -46,6 +47,11 @@ export default function LoginForm({
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
+    // Why the last session ended (idle logout or expiry), shown once.
+    const [notice, setNotice] = useState<string | null>(null);
+    useEffect(() => {
+        setNotice(takeSessionEndReason());
+    }, []);
     const router = useRouter();
 
     const [login] = useLoginMutation();
@@ -168,6 +174,12 @@ export default function LoginForm({
                         </h2>
                         <p className="text-slate-500">Sign in to access your {roleLabel.toLowerCase()} dashboard</p>
                     </div>
+
+                    {notice && !error && (
+                        <div role="status" className="bg-amber-50 text-amber-800 p-4 rounded-xl mb-6 text-sm border border-amber-200">
+                            {notice}
+                        </div>
+                    )}
 
                     {error && (
                         <div className="bg-red-50 text-red-600 p-4 rounded-xl mb-6 text-sm border border-red-100 flex items-center gap-3">

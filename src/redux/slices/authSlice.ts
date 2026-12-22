@@ -50,6 +50,9 @@ const authSlice = createSlice({
       if (typeof window !== 'undefined') {
         localStorage.setItem('accessToken', action.payload.token);
         localStorage.setItem('authUser', JSON.stringify(action.payload.user));
+        // A fresh login starts the idle timer, and the token's age, from now.
+        localStorage.setItem('lastActivity', String(Date.now()));
+        localStorage.setItem('tokenReceivedAt', String(Date.now()));
       }
     },
 
