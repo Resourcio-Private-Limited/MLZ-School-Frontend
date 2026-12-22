@@ -7,9 +7,11 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useDispatch } from "react-redux";
 import { Home, User, FileText, Bell, LogOut, ChevronLeft, ChevronRight, Loader2, MessageSquare, Users, ClipboardCheck } from "lucide-react";
 import { logout } from "@/redux/slices/authSlice";
-import { useGetPrincipalProfileQuery } from "@/redux/api/principalApi";
+import { useGetPrincipalNotificationsQuery, useGetPrincipalProfileQuery } from "@/redux/api/principalApi";
 import { Tooltip } from "@/components/ui/tooltip";
 import { RetiredRouteNotice } from "@/components/RetiredRouteNotice";
+import { useUnreadMessages } from "@/components/messages/unread";
+import { usePrincipalActivity } from "@/components/navigation/portalActivity";
 import MobileRoleNavigation, { MobileBackToMenu } from "@/components/navigation/MobileRoleNavigation";
 
 function PrincipalLayoutContent({
@@ -18,13 +20,20 @@ function PrincipalLayoutContent({
     children: React.ReactNode;
 }) {
     const [isCollapsed, setIsCollapsed] = useState(false);
+    // Conversations whose latest message is unread, shown on the Messages link.
+    const { unreadCount: unreadMessages } = useUnreadMessages();
     const pathname = usePathname();
     const searchParams = useSearchParams();
     const showMobileMenu = pathname === '/principal' && !searchParams.get('view');
     const [isAuthChecked, setIsAuthChecked] = useState(false);
+    // Links with something new behind them (notices, admit cards, payments …) get a dot.
+    const dots = usePrincipalActivity(isAuthChecked, pathname);
     const dispatch = useDispatch();
     const router = useRouter();
     const { data: profile, isLoading } = useGetPrincipalProfileQuery();
+    // Unread changes to published marks, shown on the Results link.
+    const { data: notifications } = useGetPrincipalNotificationsQuery(undefined, { skip: !isAuthChecked, pollingInterval: 60_000 });
+    const unreadChanges = notifications?.filter((n) => !n.isRead).length ?? 0;
 
     useEffect(() => {
         if (typeof window !== 'undefined') {
@@ -113,13 +122,13 @@ function PrincipalLayoutContent({
                 </div>
 
                 <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
-                    <NavLink href="/principal" icon={<Home size={20} />} label="Home" isCollapsed={isCollapsed} />
-                    <NavLink href="/principal/teachers" icon={<Users size={20} />} label="Teachers" isCollapsed={isCollapsed} />
-                    <NavLink href="/principal/admit-card" icon={<FileText size={20} />} label="Create Admit Card" isCollapsed={isCollapsed} />
-                    <NavLink href="/principal/results" icon={<ClipboardCheck size={20} />} label="Results" isCollapsed={isCollapsed} />
-                    <NavLink href="/principal/messages" icon={<MessageSquare size={20} />} label="Messages" isCollapsed={isCollapsed} />
-                    <NavLink href="/principal/noticeboard" icon={<Bell size={20} />} label="Notice Board" isCollapsed={isCollapsed} />
-                    <NavLink href="/principal/profile" icon={<User size={20} />} label="Profile" isCollapsed={isCollapsed} />
+                    <NavLink dot={!!dots["/principal"]} href="/principal" icon={<Home size={20} />} label="Home" isCollapsed={isCollapsed} />
+                    <NavLink dot={!!dots["/principal/teachers"]} href="/principal/teachers" icon={<Users size={20} />} label="Teachers" isCollapsed={isCollapsed} />
+                    <NavLink dot={!!dots["/principal/admit-card"]} href="/principal/admit-card" icon={<FileText size={20} />} label="Create Admit Card" isCollapsed={isCollapsed} />
+                    <NavLink dot={!!dots["/principal/results"]} href="/principal/results" icon={<ClipboardCheck size={20} />} label="Results" isCollapsed={isCollapsed} badge={unreadChanges} />
+                    <NavLink dot={!!dots["/principal/messages"]} href="/principal/messages" icon={<MessageSquare size={20} />} label="Messages" isCollapsed={isCollapsed} badge={unreadMessages} />
+                    <NavLink dot={!!dots["/principal/noticeboard"]} href="/principal/noticeboard" icon={<Bell size={20} />} label="Notice Board" isCollapsed={isCollapsed} />
+                    <NavLink dot={!!dots["/principal/profile"]} href="/principal/profile" icon={<User size={20} />} label="Profile" isCollapsed={isCollapsed} />
                 </nav>
 
                 <div className="p-4 border-t border-slate-800 bg-slate-900/50 space-y-3">
@@ -159,7 +168,7 @@ function PrincipalLayoutContent({
             {/* Main Content */}
             <main className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10">
                 <RetiredRouteNotice />
-                <div className="md:hidden">{showMobileMenu ? <MobileRoleNavigation title="Principal Portal" subtitle="Choose an area to continue" items={[{href:'/principal?view=home',label:'Home',icon:Home},{href:'/principal/teachers',label:'Teachers',icon:Users},{href:'/principal/admit-card',label:'Admit Cards',icon:FileText},{href:'/principal/results',label:'Results',icon:ClipboardCheck},{href:'/principal/messages',label:'Messages',icon:MessageSquare},{href:'/principal/noticeboard',label:'Notice Board',icon:Bell},{href:'/principal/profile',label:'Profile',icon:User}]} /> : <MobileBackToMenu href="/principal" />}</div><div className={showMobileMenu ? 'hidden md:block' : ''}>{children}</div>
+                <div className="md:hidden">{showMobileMenu ? <MobileRoleNavigation dots={dots} title="Principal Portal" subtitle="Choose an area to continue" items={[{href:'/principal?view=home',label:'Home',icon:Home},{href:'/principal/teachers',label:'Teachers',icon:Users},{href:'/principal/admit-card',label:'Admit Cards',icon:FileText},{href:'/principal/results',label:'Results',icon:ClipboardCheck,badge:unreadChanges},{href:'/principal/messages',label:'Messages',icon:MessageSquare,badge:unreadMessages},{href:'/principal/noticeboard',label:'Notice Board',icon:Bell},{href:'/principal/profile',label:'Profile',icon:User}]} /> : <MobileBackToMenu href="/principal" />}</div><div className={showMobileMenu ? 'hidden md:block' : ''}>{children}</div>
             </main>
         </div>
     );
@@ -180,19 +189,26 @@ function Avatar({ name, image }: { name: string; image: string | null }) {
     );
 }
 
-function NavLink({ href, icon, label, isCollapsed }: { href: string; icon: React.ReactNode; label: string; isCollapsed: boolean }) {
+function NavLink({ href, icon, label, isCollapsed, badge = 0, dot = false }: { href: string; icon: React.ReactNode; label: string; isCollapsed: boolean; badge?: number; dot?: boolean }) {
     const pathname = usePathname();
     const active = href === "/principal" ? pathname === "/principal" || pathname.startsWith("/principal/classroom/") : pathname === href || pathname.startsWith(`${href}/`);
     return (
         <Link
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`flex items-center ${isCollapsed ? 'justify-center' : 'space-x-3'} p-3 rounded-lg hover:bg-purple-600 hover:text-white transition-all duration-200 group ${active ? 'bg-purple-600 text-white' : 'text-slate-400'}`}
+            aria-label={badge > 0 ? `${label}, ${badge} new` : dot ? `${label}, something new` : undefined}
+            className={`relative flex items-center ${isCollapsed ? 'justify-center' : 'space-x-3'} p-3 rounded-lg hover:bg-purple-600 hover:text-white transition-all duration-200 group ${active ? 'bg-purple-600 text-white' : 'text-slate-400'}`}
         >
             <Tooltip content={label} side="right">
                 <span className="group-hover:scale-110 transition-transform duration-200">{icon}</span>
             </Tooltip>
             {!isCollapsed && <span className="font-medium">{label}</span>}
+            {badge > 0 && (isCollapsed
+                ? <span aria-hidden className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-400" />
+                : <span aria-hidden className="ml-auto rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">{badge > 99 ? "99+" : badge}</span>)}
+            {badge === 0 && dot && (isCollapsed
+                ? <span aria-hidden className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-400" />
+                : <span aria-hidden className="ml-auto h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400" />)}
         </Link>
     );
 }

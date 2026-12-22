@@ -8,6 +8,7 @@ import { byRoll, rollOf } from "@/lib/roll";
 import { paginate } from "@/components/teacher/helpers";
 import { OldPager } from "@/components/teacher/OldControls";
 import { useMonthAttendance } from "@/components/teacher/attendanceSummary";
+import { UnreadDot, useUnreadMessages } from "@/components/messages/unread";
 
 // The one measure shown per student: attendance this month (present days / registers marked).
 function pctTone(pct: number) {
@@ -23,6 +24,7 @@ export default function StudentListPage({ params }: { params: Promise<{ id: stri
 
     const { data: students = [], isLoading, isError, refetch } = useGetClassStudentsQuery(classroomId);
     const attendance = useMonthAttendance(classroomId);
+    const { unreadIds } = useUnreadMessages();
 
     // Sorted by the class roll (the number marks entry and attendance show), then the admission roll.
     const term = searchTerm.trim().toLowerCase();
@@ -50,11 +52,12 @@ export default function StudentListPage({ params }: { params: Promise<{ id: stri
     const messageLink = (s: ClassStudent, block = false) => (
         <Link
             href={messageHref(s)}
-            aria-label={`Message ${s.fullName}`}
-            className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50 transition-colors ${block ? "border border-emerald-200" : ""}`}
+            aria-label={unreadIds.has(s.userId) ? `Message ${s.fullName}, unread message` : `Message ${s.fullName}`}
+            className={`relative inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50 transition-colors ${block ? "border border-emerald-200" : ""}`}
         >
             <MessageSquare size={16} />
             Message
+            {unreadIds.has(s.userId) && <UnreadDot className="absolute right-0.5 top-1 ring-2 ring-white" />}
         </Link>
     );
 

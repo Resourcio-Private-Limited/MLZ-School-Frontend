@@ -5,6 +5,7 @@ import { MessageSquare, Users, BookOpen, ArrowLeft, FileText, ExternalLink } fro
 import { useGetDashboardQuery, useGetMessageRecipientsQuery } from "@/redux/api/studentApi";
 import { useGetAnnouncementsQuery, useGetClassroomTeachersQuery } from "@/redux/api/operationsApi";
 import { shortDate } from "@/components/student/helpers";
+import { UnreadCount, UnreadDot, useUnreadMessages } from "@/components/messages/unread";
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
 
@@ -17,6 +18,7 @@ export default function ClassroomPage() {
     const annQ = useGetAnnouncementsQuery(classroomId, { skip: !classroomId });
     const teachersQ = useGetClassroomTeachersQuery(classroomId, { skip: !classroomId });
     const { data: recipients = [] } = useGetMessageRecipientsQuery();
+    const { unreadIds, unreadCount } = useUnreadMessages();
 
     const announcements = [...(annQ.data ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const teachers = [...(teachersQ.data ?? [])].sort((a, b) => Number(b.isClassTeacher) - Number(a.isClassTeacher) || a.fullName.localeCompare(b.fullName));
@@ -117,12 +119,15 @@ export default function ClassroomPage() {
                 </Link>
 
                 {/* Student Message Section Card */}
-                <Link href="/student/classroom/messages" className="group h-full">
+                <Link href="/student/classroom/messages" aria-label={unreadCount > 0 ? `Messages, ${unreadCount} unread` : undefined} className="group h-full">
                     <div className="bg-white rounded-xl shadow-md hover:shadow-lg transition-all duration-300 border-t-4 border-emerald-500 h-full">
                         <div className="p-6">
                             <div className="flex items-center justify-between mb-4">
-                                <div className="bg-emerald-50 p-3 rounded-lg text-emerald-600 group-hover:bg-emerald-100 transition-colors">
-                                    <MessageSquare size={24} />
+                                <div className="flex items-center gap-2">
+                                    <div className="bg-emerald-50 p-3 rounded-lg text-emerald-600 group-hover:bg-emerald-100 transition-colors">
+                                        <MessageSquare size={24} />
+                                    </div>
+                                    <UnreadCount count={unreadCount} />
                                 </div>
                                 <div className="text-slate-300 group-hover:text-emerald-500 transform group-hover:translate-x-1 transition-all duration-300">
                                     <ArrowLeft size={20} className="rotate-180" />
@@ -223,9 +228,10 @@ export default function ClassroomPage() {
                                             {userId && (
                                                 <Link
                                                     href={`/student/classroom/messages?to=${encodeURIComponent(userId)}`}
-                                                    aria-label={`Message ${t.fullName}`}
-                                                    className="inline-flex min-h-10 shrink-0 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
+                                                    aria-label={unreadIds.has(userId) ? `Message ${t.fullName}, unread message` : `Message ${t.fullName}`}
+                                                    className="relative inline-flex min-h-10 shrink-0 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
                                                 >
+                                                    {unreadIds.has(userId) && <UnreadDot className="absolute -right-1 -top-1 ring-2 ring-white" />}
                                                     Message
                                                 </Link>
                                             )}

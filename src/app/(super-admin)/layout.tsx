@@ -9,6 +9,8 @@ import { LayoutDashboard, Users, Bell, BarChart3, LogOut, ChevronLeft, ChevronRi
 import { logout } from "@/redux/slices/authSlice";
 import { useGetSuperAdminProfileQuery } from "@/redux/api/superAdminApi";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useUnreadMessages } from "@/components/messages/unread";
+import { useSuperAdminActivity } from "@/components/navigation/portalActivity";
 import MobileRoleNavigation, { MobileBackToMenu } from "@/components/navigation/MobileRoleNavigation";
 
 function SuperAdminLayoutContent({
@@ -17,10 +19,14 @@ function SuperAdminLayoutContent({
     children: React.ReactNode;
 }) {
     const [isCollapsed, setIsCollapsed] = useState(false);
+    // Conversations whose latest message is unread, shown on the Messages link.
+    const { unreadCount: unreadMessages } = useUnreadMessages();
     const pathname = usePathname();
     const searchParams = useSearchParams();
     const showMobileMenu = pathname === '/super-admin' && !searchParams.get('view');
     const [isAuthChecked, setIsAuthChecked] = useState(false);
+    // Links with something new behind them (notices, admit cards, payments …) get a dot.
+    const dots = useSuperAdminActivity(isAuthChecked, pathname);
     const dispatch = useDispatch();
     const router = useRouter();
     const { data: profile, isLoading } = useGetSuperAdminProfileQuery();
@@ -133,11 +139,11 @@ function SuperAdminLayoutContent({
                 </div>
 
                 <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
-                    <NavLink href="/super-admin" icon={<LayoutDashboard size={20} />} label="Dashboard" isCollapsed={isCollapsed} active={isActive("/super-admin")} />
-                    <NavLink href="/super-admin/users" icon={<Users size={20} />} label="User Management" isCollapsed={isCollapsed} active={isActive("/super-admin/users")} />
-                    <NavLink href="/super-admin/noticeboard" icon={<Bell size={20} />} label="Notice Board" isCollapsed={isCollapsed} active={isActive("/super-admin/noticeboard")} />
-                    <NavLink href="/super-admin/messages" icon={<MessageSquare size={20} />} label="Messages" isCollapsed={isCollapsed} active={isActive("/super-admin/messages")} />
-                    <NavLink href="/super-admin/financial" icon={<BarChart3 size={20} />} label="Financial Overview" isCollapsed={isCollapsed} active={isActive("/super-admin/financial")} />
+                    <NavLink dot={!!dots["/super-admin"]} href="/super-admin" icon={<LayoutDashboard size={20} />} label="Dashboard" isCollapsed={isCollapsed} active={isActive("/super-admin")} />
+                    <NavLink dot={!!dots["/super-admin/users"]} href="/super-admin/users" icon={<Users size={20} />} label="User Management" isCollapsed={isCollapsed} active={isActive("/super-admin/users")} />
+                    <NavLink dot={!!dots["/super-admin/noticeboard"]} href="/super-admin/noticeboard" icon={<Bell size={20} />} label="Notice Board" isCollapsed={isCollapsed} active={isActive("/super-admin/noticeboard")} />
+                    <NavLink dot={!!dots["/super-admin/messages"]} href="/super-admin/messages" icon={<MessageSquare size={20} />} label="Messages" isCollapsed={isCollapsed} active={isActive("/super-admin/messages")} badge={unreadMessages} />
+                    <NavLink dot={!!dots["/super-admin/financial"]} href="/super-admin/financial" icon={<BarChart3 size={20} />} label="Financial Overview" isCollapsed={isCollapsed} active={isActive("/super-admin/financial")} />
                 </nav>
 
                 <div className="p-4 border-t border-slate-800 bg-slate-900/50 space-y-3">
@@ -185,7 +191,7 @@ function SuperAdminLayoutContent({
             </aside>
 
             {/* Main Content */}
-            <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10"><div className="md:hidden">{showMobileMenu ? <MobileRoleNavigation title="Super Admin" subtitle="Control center for your school" accent="rose" items={[{href:'/super-admin?view=home',label:'Dashboard',icon:LayoutDashboard},{href:'/super-admin/users',label:'Users',icon:Users},{href:'/super-admin/noticeboard',label:'Notice Board',icon:Bell},{href:'/super-admin/messages',label:'Messages',icon:MessageSquare},{href:'/super-admin/financial',label:'Financial Overview',icon:BarChart3},{href:'/super-admin/profile',label:'Profile',icon:UserCircle}]} /> : <MobileBackToMenu href="/super-admin" />}</div><div className={showMobileMenu ? 'hidden md:block' : ''}>{children}</div>
+            <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10"><div className="md:hidden">{showMobileMenu ? <MobileRoleNavigation dots={dots} title="Super Admin" subtitle="Control center for your school" accent="rose" items={[{href:'/super-admin?view=home',label:'Dashboard',icon:LayoutDashboard},{href:'/super-admin/users',label:'Users',icon:Users},{href:'/super-admin/noticeboard',label:'Notice Board',icon:Bell},{href:'/super-admin/messages',label:'Messages',icon:MessageSquare,badge:unreadMessages},{href:'/super-admin/financial',label:'Financial Overview',icon:BarChart3},{href:'/super-admin/profile',label:'Profile',icon:UserCircle}]} /> : <MobileBackToMenu href="/super-admin" />}</div><div className={showMobileMenu ? 'hidden md:block' : ''}>{children}</div>
             </main>
         </div>
     );
@@ -195,18 +201,24 @@ export default function SuperAdminLayout(props: { children: React.ReactNode }) {
     return <Suspense fallback={<div className="min-h-screen bg-gray-50" />}><SuperAdminLayoutContent {...props} /></Suspense>;
 }
 
-function NavLink({ href, icon, label, isCollapsed, active }: { href: string; icon: React.ReactNode; label: string; isCollapsed: boolean; active: boolean }) {
+function NavLink({ href, icon, label, isCollapsed, active, badge = 0, dot = false }: { href: string; icon: React.ReactNode; label: string; isCollapsed: boolean; active: boolean; badge?: number; dot?: boolean }) {
     return (
         <Link
             href={href}
-            aria-label={isCollapsed ? label : undefined}
+            aria-label={badge > 0 ? `${label}, ${badge} unread` : dot ? `${label}, something new` : isCollapsed ? label : undefined}
             aria-current={active ? "page" : undefined}
-            className={`flex items-center ${isCollapsed ? 'justify-center' : 'space-x-3'} p-3 rounded-lg ${active ? 'bg-rose-600 text-white' : 'text-slate-400'} hover:bg-rose-600 hover:text-white transition-all duration-200 group`}
+            className={`relative flex items-center ${isCollapsed ? 'justify-center' : 'space-x-3'} p-3 rounded-lg ${active ? 'bg-rose-600 text-white' : 'text-slate-400'} hover:bg-rose-600 hover:text-white transition-all duration-200 group`}
         >
             <Tooltip content={label} side="right">
                 <span className="group-hover:scale-110 transition-transform duration-200">{icon}</span>
             </Tooltip>
             {!isCollapsed && <span className="font-medium">{label}</span>}
+            {badge > 0 && (isCollapsed
+                ? <span aria-hidden className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-400" />
+                : <span aria-hidden className="ml-auto rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">{badge > 99 ? "99+" : badge}</span>)}
+            {badge === 0 && dot && (isCollapsed
+                ? <span aria-hidden className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-400" />
+                : <span aria-hidden className="ml-auto h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400" />)}
         </Link>
     );
 }

@@ -4,17 +4,21 @@ import { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { Award, Home, Bell, CreditCard, FileText, User, LogOut, ChevronLeft, ChevronRight, Loader2, School, MessageSquare } from "lucide-react";
+import { Award, Home, Bell, BellRing, CreditCard, FileText, User, LogOut, ChevronLeft, ChevronRight, Loader2, School, MessageSquare } from "lucide-react";
 import { useGetProfileQuery } from "@/redux/api/studentApi";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useUnreadMessages } from "@/components/messages/unread";
+import { useStudentActivity } from "@/components/navigation/portalActivity";
 import MobileRoleNavigation, { MobileBackToMenu } from "@/components/navigation/MobileRoleNavigation";
 
 // Sidebar and phone-menu destinations. Home matches exactly; elsewhere the most specific route wins,
 // so Messages (under /classroom) doesn't also light up Classroom.
+const MESSAGES_HREF = "/student/classroom/messages";
 const NAV_ITEMS = [
     { href: "/student", label: "Home", icon: Home },
     { href: "/student/classroom", label: "Classroom", icon: School },
-    { href: "/student/classroom/messages", label: "Messages", icon: MessageSquare },
+    { href: MESSAGES_HREF, label: "Messages", icon: MessageSquare },
+    { href: "/student/notifications", label: "Notifications", icon: BellRing },
     { href: "/student/noticeboard", label: "Notice Board", icon: Bell },
     { href: "/student/results", label: "Results", icon: Award },
     { href: "/student/admit-cards", label: "Admit Cards", icon: FileText },
@@ -33,10 +37,14 @@ function StudentLayoutContent({
     children: React.ReactNode;
 }) {
     const [isCollapsed, setIsCollapsed] = useState(false);
+    // Conversations whose latest message is unread, shown on the Messages link.
+    const { unreadCount: unreadMessages } = useUnreadMessages();
     const pathname = usePathname();
     const searchParams = useSearchParams();
     const showMobileMenu = pathname === '/student' && !searchParams.get('view');
     const [isAuthChecked, setIsAuthChecked] = useState(false);
+    // Links with something new behind them (notices, admit cards, payments …) get a dot.
+    const dots = useStudentActivity(isAuthChecked, pathname, !showMobileMenu);
     const router = useRouter();
     const { data: profile, isLoading } = useGetProfileQuery();
 
@@ -130,7 +138,7 @@ function StudentLayoutContent({
                 <nav className="flex-1 p-4 space-y-2 overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--color-slate-700)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-700 [&::-webkit-scrollbar-track]:bg-transparent">
                     {NAV_ITEMS.map((item) => {
                         const Icon = item.icon;
-                        return <NavLink key={item.href} href={item.href} icon={<Icon size={20} />} label={item.label} isCollapsed={isCollapsed} active={current === item.href} />;
+                        return <NavLink key={item.href} dot={!!dots[item.href]} href={item.href} icon={<Icon size={20} />} label={item.label} isCollapsed={isCollapsed} active={current === item.href} badge={item.href === MESSAGES_HREF ? unreadMessages : 0} />;
                     })}
                 </nav>
 
@@ -169,7 +177,7 @@ function StudentLayoutContent({
             </aside>
 
             {/* Main Content */}
-            <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10"><div className="md:hidden">{showMobileMenu ? <MobileRoleNavigation title="Student Portal" subtitle="Your school, at a glance" accent="sky" items={NAV_ITEMS.map((item) => ({ href: item.href === '/student' ? '/student?view=home' : item.href, label: item.label, icon: item.icon }))} /> : <MobileBackToMenu href="/student" />}</div><div className={showMobileMenu ? 'hidden md:block' : ''}>{children}</div>
+            <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10"><div className="md:hidden">{showMobileMenu ? <MobileRoleNavigation dots={dots} title="Student Portal" subtitle="Your school, at a glance" accent="sky" items={NAV_ITEMS.map((item) => ({ href: item.href === '/student' ? '/student?view=home' : item.href, label: item.label, icon: item.icon, badge: item.href === MESSAGES_HREF ? unreadMessages : 0 }))} /> : <MobileBackToMenu href="/student" />}</div><div className={showMobileMenu ? 'hidden md:block' : ''}>{children}</div>
             </main>
         </div>
     );
@@ -189,17 +197,24 @@ function Avatar({ name, image }: { name: string; image: string | null }) {
     );
 }
 
-function NavLink({ href, icon, label, isCollapsed, active }: { href: string; icon: React.ReactNode; label: string; isCollapsed: boolean; active: boolean }) {
+function NavLink({ href, icon, label, isCollapsed, active, badge = 0, dot = false }: { href: string; icon: React.ReactNode; label: string; isCollapsed: boolean; active: boolean; badge?: number; dot?: boolean }) {
     return (
         <Link
             href={href}
+            aria-label={badge > 0 ? `${label}, ${badge} unread` : dot ? `${label}, something new` : undefined}
             aria-current={active ? "page" : undefined}
-            className={`flex items-center ${isCollapsed ? 'justify-center' : 'space-x-3'} p-3 rounded-lg hover:bg-blue-600 hover:text-white transition-all duration-200 group ${active ? 'bg-blue-600 text-white' : 'text-slate-400'}`}
+            className={`relative flex items-center ${isCollapsed ? 'justify-center' : 'space-x-3'} p-3 rounded-lg hover:bg-blue-600 hover:text-white transition-all duration-200 group ${active ? 'bg-blue-600 text-white' : 'text-slate-400'}`}
         >
             <Tooltip content={label} side="right">
                 <span className="group-hover:scale-110 transition-transform duration-200">{icon}</span>
             </Tooltip>
             {!isCollapsed && <span className="font-medium">{label}</span>}
+            {badge > 0 && (isCollapsed
+                ? <span aria-hidden className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-400" />
+                : <span aria-hidden className="ml-auto rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">{badge > 99 ? "99+" : badge}</span>)}
+            {badge === 0 && dot && (isCollapsed
+                ? <span aria-hidden className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-400" />
+                : <span aria-hidden className="ml-auto h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400" />)}
         </Link>
     );
 }

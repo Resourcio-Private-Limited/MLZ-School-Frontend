@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search, Send, UserRound, X, ArrowLeft, Reply, Users, Check } from "lucide-react";
 import toast from "react-hot-toast";
 import { apiErrorMessage } from "@/lib/apiError";
 import { AttachmentPicker, MessageAttachmentView, useSendMessageWithAttachment } from "@/components/messages/attachments";
+import { UnreadDot, useUnreadMessages } from "@/components/messages/unread";
 import {
     useGetConversationQuery,
     useGetConversationsQuery,
@@ -95,7 +96,16 @@ export default function MessagesCenter({ title = "Messages", recipients, backHre
 
     // Refresh in the background, but not while the tab is hidden.
     const { data: conversations = [] } = useGetConversationsQuery(currentUserId, { skip: !currentUserId, pollingInterval: 30000, skipPollingIfUnfocused: true });
-    const { data: messages = [] } = useGetConversationQuery({ userId: currentUserId, otherUserId: selectedId || "" }, { skip: !currentUserId || !selectedId, pollingInterval: 5000, skipPollingIfUnfocused: true });
+    const { data: messages = [], currentData: openThread } = useGetConversationQuery({ userId: currentUserId, otherUserId: selectedId || "" }, { skip: !currentUserId || !selectedId, pollingInterval: 5000, skipPollingIfUnfocused: true });
+    const { unreadIds, unreadCount, markRead, markAllRead } = useUnreadMessages();
+
+    // An open conversation counts as read up to its newest message, including ones that arrive while it is open.
+    const newestInOpen = useMemo(() => {
+        if (!selectedId) return "";
+        const times = [conversations.find(c => c.otherUserId === selectedId)?.lastMessageAt ?? "", ...(openThread ?? []).map(m => m.createdAt)];
+        return times.reduce((a, b) => (Date.parse(b) > (Date.parse(a) || 0) ? b : a), "");
+    }, [selectedId, conversations, openThread]);
+    useEffect(() => { if (selectedId && newestInOpen) markRead(selectedId, newestInOpen); }, [selectedId, newestInOpen, markRead]);
 
     // People who have written to you but aren't in the allowed list still get a row, so no message is hidden.
     const people = useMemo(() => {
@@ -120,14 +130,17 @@ export default function MessagesCenter({ title = "Messages", recipients, backHre
     const inGroup = useMemo(() => people.filter(p => !activeGroup || p.group === activeGroup), [people, activeGroup]);
     const classes = useMemo(() => uniq(inGroup.map(p => p.className)).sort(byClass), [inGroup]);
     const sections = useMemo(() => uniq(inGroup.filter(p => !classFilter || p.className === classFilter).map(p => p.section)).sort(natural), [inGroup, classFilter]);
+    const unreadIn = (match: (p: (typeof people)[number]) => boolean) => people.reduce((n, p) => n + (unreadIds.has(p.id) && match(p) ? 1 : 0), 0);
+    const newSuffix = (n: number) => (n > 0 ? ` (${n} new)` : "");
     const rows = useMemo(() => {
         const q = search.toLowerCase();
         return inGroup
             .filter(p => (!classFilter || p.className === classFilter) && (!sectionFilter || p.section === sectionFilter))
-            .map(r => { const c = conversations.find(x => x.otherUserId === r.id); return { ...r, lastMessage: c?.lastMessage || "No messages yet", lastMessageAt: c?.lastMessageAt || "" }; })
+            .map(r => { const c = conversations.find(x => x.otherUserId === r.id); return { ...r, lastMessage: c?.lastMessage || "No messages yet", lastMessageAt: c?.lastMessageAt || "", unread: unreadIds.has(r.id) }; })
             .filter(r => (!recentOnly || r.lastMessageAt) && `${r.name} ${r.role} ${r.className ?? ""}`.toLowerCase().includes(q))
-            .sort((a, b) => (recentOnly ? b.lastMessageAt.localeCompare(a.lastMessageAt) : 0));
-    }, [inGroup, conversations, search, classFilter, sectionFilter, recentOnly]);
+            // Unread conversations first, so a new message is never buried pages down a long list.
+            .sort((a, b) => Number(b.unread) - Number(a.unread) || (recentOnly || (a.unread && b.unread) ? b.lastMessageAt.localeCompare(a.lastMessageAt) : 0));
+    }, [inGroup, conversations, search, classFilter, sectionFilter, recentOnly, unreadIds]);
     const selected = people.find(r => r.id === selectedId);
     const replyDisabled = !!selected?.readOnly || readOnlyRoles.includes(selected?.role || "") || readOnlyRoles.includes(selected?.rawRole || "");
 
@@ -223,16 +236,28 @@ export default function MessagesCenter({ title = "Messages", recipients, backHre
 
                 {activeGroup && (
                     <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="People">
-                        {groups.map(g => (
-                            <button key={g} role="tab" aria-selected={g === activeGroup} onClick={() => { setTab(g); setClassFilter(""); setSectionFilter(""); setShown(PAGE_SIZE); }} className={pill(g === activeGroup)}>
-                                {g} <span className="ml-1 text-xs opacity-70">{people.filter(p => p.group === g).length}</span>
-                            </button>
-                        ))}
+                        {groups.map(g => {
+                            const fresh = unreadIn(p => p.group === g);
+                            return (
+                                <button key={g} role="tab" aria-selected={g === activeGroup} onClick={() => { setTab(g); setClassFilter(""); setSectionFilter(""); setShown(PAGE_SIZE); }} className={`relative ${pill(g === activeGroup)}`}>
+                                    {g} <span className="ml-1 text-xs opacity-70">{people.filter(p => p.group === g).length}</span>
+                                    {fresh > 0 && <><UnreadDot className="absolute -right-0.5 -top-0.5 ring-2 ring-white" /><span className="sr-only">, {fresh} unread</span></>}
+                                </button>
+                            );
+                        })}
                     </div>
                 )}
                 <div className="mb-4 flex items-center justify-between">
-                    <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">Messages received</h2>
-                    <span className="text-xs text-slate-400">{rows.length} people</span>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">Messages received</h2>
+                        {unreadCount > 0 && (
+                            <>
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800"><UnreadDot className="h-2 w-2" />{unreadCount} unread</span>
+                                <button onClick={markAllRead} className="min-h-10 text-xs font-semibold text-blue-600 hover:underline">Mark all as read</button>
+                            </>
+                        )}
+                    </div>
+                    <span className="shrink-0 text-xs text-slate-400">{rows.length} people</span>
                 </div>
                 <div className="mb-4 flex items-center gap-3 rounded-xl bg-white px-4 py-3 ring-1 ring-slate-200">
                     <Search size={18} className="text-slate-400" />
@@ -243,13 +268,13 @@ export default function MessagesCenter({ title = "Messages", recipients, backHre
                         {classes.length > 0 && (
                             <select aria-label="Filter by class" value={classFilter} onChange={e => { setClassFilter(e.target.value); setSectionFilter(""); setShown(PAGE_SIZE); }} className={selectCls}>
                                 <option value="">All classes</option>
-                                {classes.map(c => <option key={c} value={c}>{c}</option>)}
+                                {classes.map(c => <option key={c} value={c}>{c}{newSuffix(unreadIn(p => p.group === (activeGroup ?? p.group) && p.className === c))}</option>)}
                             </select>
                         )}
                         {sections.length > 0 && (
                             <select aria-label="Filter by section" value={sectionFilter} onChange={e => { setSectionFilter(e.target.value); setShown(PAGE_SIZE); }} className={selectCls}>
                                 <option value="">All sections</option>
-                                {sections.map(c => <option key={c} value={c}>Section {c}</option>)}
+                                {sections.map(c => <option key={c} value={c}>Section {c}{newSuffix(unreadIn(p => p.group === (activeGroup ?? p.group) && (!classFilter || p.className === classFilter) && p.section === c))}</option>)}
                             </select>
                         )}
                         <button onClick={() => { setRecentOnly(v => !v); setShown(PAGE_SIZE); }} aria-pressed={recentOnly} className={pill(recentOnly)}>Recent</button>
@@ -257,14 +282,20 @@ export default function MessagesCenter({ title = "Messages", recipients, backHre
                 )}
                 <div className="space-y-3">
                     {rows.slice(0, shown).map(row => (
-                        <button key={row.id} onClick={() => setSelectedId(row.id)} className="group flex w-full items-center gap-3 rounded-2xl bg-white p-4 text-left shadow-sm ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:shadow-md sm:gap-4">
-                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600"><UserRound size={20} /></span>
-                            <span className="min-w-0 flex-1">
-                                <span className="block truncate font-bold text-slate-800">{row.name}</span>
-                                <span className="mt-1 inline-block max-w-full truncate rounded-full bg-slate-100 px-2 py-0.5 align-top text-[11px] font-semibold text-slate-500">{row.role}{row.className ? ` · ${row.className}${row.section ? ` ${row.section}` : ""}` : ""}</span>
-                                <span className="mt-1 block truncate text-xs text-slate-400">{row.lastMessage}</span>
+                        <button key={row.id} onClick={() => setSelectedId(row.id)} className={`group flex w-full items-center gap-3 rounded-2xl p-4 text-left shadow-sm ring-1 transition hover:-translate-y-0.5 hover:shadow-md sm:gap-4 ${row.unread ? "bg-amber-50/60 ring-amber-200" : "bg-white ring-slate-200"}`}>
+                            <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+                                <UserRound size={20} />
+                                {row.unread && <UnreadDot className="absolute -right-0.5 -top-0.5 ring-2 ring-white" />}
                             </span>
-                            <span className="hidden text-xs text-slate-400 sm:block">{row.lastMessageAt ? new Date(row.lastMessageAt).toLocaleDateString("en-IN") : ""}</span>
+                            <span className="min-w-0 flex-1">
+                                <span className={`block truncate text-slate-800 ${row.unread ? "font-black" : "font-bold"}`}>{row.unread && <span className="sr-only">Unread: </span>}{row.name}</span>
+                                <span className="mt-1 inline-block max-w-full truncate rounded-full bg-slate-100 px-2 py-0.5 align-top text-[11px] font-semibold text-slate-500">{row.role}{row.className ? ` · ${row.className}${row.section ? ` ${row.section}` : ""}` : ""}</span>
+                                <span className={`mt-1 block truncate text-xs ${row.unread ? "font-semibold text-slate-700" : "text-slate-400"}`}>{row.lastMessage}</span>
+                            </span>
+                            <span className="flex shrink-0 flex-col items-end gap-1.5">
+                                <span className={`hidden text-xs sm:block ${row.unread ? "font-semibold text-amber-700" : "text-slate-400"}`}>{row.lastMessageAt ? new Date(row.lastMessageAt).toLocaleDateString("en-IN") : ""}</span>
+                                {row.unread && <span aria-hidden className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-900">New</span>}
+                            </span>
                         </button>
                     ))}
                     {rows.length === 0 && <div className="rounded-2xl bg-white p-12 text-center text-sm text-slate-400 ring-1 ring-slate-200">No senders found.</div>}

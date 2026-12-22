@@ -6,6 +6,8 @@ import Image from "next/image";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { LayoutDashboard, PlusCircle, TrendingDown, BarChart3, MessageCircleIcon, Bell, UserRound, LogOut, ChevronLeft, ChevronRight, Loader2, CreditCard } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useUnreadMessages } from "@/components/messages/unread";
+import { useAccountsActivity } from "@/components/navigation/portalActivity";
 import MobileRoleNavigation, { MobileBackToMenu } from "@/components/navigation/MobileRoleNavigation";
 
 function AccountantLayoutContent({
@@ -14,10 +16,14 @@ function AccountantLayoutContent({
     children: React.ReactNode;
 }) {
     const [isCollapsed, setIsCollapsed] = useState(false);
+    // Conversations whose latest message is unread, shown on the Messages link.
+    const { unreadCount: unreadMessages } = useUnreadMessages();
     const pathname = usePathname();
     const searchParams = useSearchParams();
     const showMobileMenu = pathname === '/accounts' && !searchParams.get('view');
     const [isAuthChecked, setIsAuthChecked] = useState(false);
+    // Links with something new behind them (notices, admit cards, payments …) get a dot.
+    const dots = useAccountsActivity(isAuthChecked, pathname);
     const [accountantName, setAccountantName] = useState("Accountant");
     const [accountantEmail, setAccountantEmail] = useState("");
     const router = useRouter();
@@ -108,13 +114,13 @@ function AccountantLayoutContent({
                 </div>
 
                 <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
-                    <NavLink href="/accounts" icon={<LayoutDashboard size={20} />} label="Dashboard" isCollapsed={isCollapsed} />
-                    <NavLink href="/accounts/income" icon={<PlusCircle size={20} />} label="Add Income" isCollapsed={isCollapsed} />
-                    <NavLink href="/accounts/expenses" icon={<TrendingDown size={20} />} label="Expenses" isCollapsed={isCollapsed} />
-                    <NavLink href="/accounts/analysis" icon={<BarChart3 size={20} />} label="Analysis" isCollapsed={isCollapsed} />
-                    <NavLink href="/accounts/payments" icon={<CreditCard size={20} />} label="Latest Payments" isCollapsed={isCollapsed} />
-                    <NavLink href="/accounts/messages" icon={<MessageCircleIcon size={20} />} label="Messages" isCollapsed={isCollapsed} />
-                    <NavLink href="/accounts/noticeboard" icon={<Bell size={20} />} label="Notice Board" isCollapsed={isCollapsed} />
+                    <NavLink dot={!!dots["/accounts"]} href="/accounts" icon={<LayoutDashboard size={20} />} label="Dashboard" isCollapsed={isCollapsed} />
+                    <NavLink dot={!!dots["/accounts/income"]} href="/accounts/income" icon={<PlusCircle size={20} />} label="Add Income" isCollapsed={isCollapsed} />
+                    <NavLink dot={!!dots["/accounts/expenses"]} href="/accounts/expenses" icon={<TrendingDown size={20} />} label="Expenses" isCollapsed={isCollapsed} />
+                    <NavLink dot={!!dots["/accounts/analysis"]} href="/accounts/analysis" icon={<BarChart3 size={20} />} label="Analysis" isCollapsed={isCollapsed} />
+                    <NavLink dot={!!dots["/accounts/payments"]} href="/accounts/payments" icon={<CreditCard size={20} />} label="Latest Payments" isCollapsed={isCollapsed} />
+                    <NavLink dot={!!dots["/accounts/messages"]} href="/accounts/messages" icon={<MessageCircleIcon size={20} />} label="Messages" isCollapsed={isCollapsed} badge={unreadMessages} />
+                    <NavLink dot={!!dots["/accounts/noticeboard"]} href="/accounts/noticeboard" icon={<Bell size={20} />} label="Notice Board" isCollapsed={isCollapsed} />
                 </nav>
 
                 <div className="p-4 border-t border-slate-800 bg-slate-900/50 space-y-3">
@@ -158,7 +164,7 @@ function AccountantLayoutContent({
             </aside>
 
             {/* Main Content */}
-            <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-10"><div className="md:hidden">{showMobileMenu ? <MobileRoleNavigation title="Accounts Portal" subtitle="Manage the school finances" accent="amber" items={[{href:'/accounts?view=home',label:'Dashboard',icon:LayoutDashboard},{href:'/accounts/income',label:'Add Income',icon:PlusCircle},{href:'/accounts/expenses',label:'Expenses',icon:TrendingDown},{href:'/accounts/analysis',label:'Analysis',icon:BarChart3},{href:'/accounts/payments',label:'Latest Payments',icon:CreditCard},{href:'/accounts/messages',label:'Messages',icon:MessageCircleIcon},{href:'/accounts/noticeboard',label:'Notice Board',icon:Bell},{href:'/accounts/profile',label:'My Profile',icon:UserRound}]} /> : <MobileBackToMenu href="/accounts" title="Back to accounts menu" />}</div><div className={showMobileMenu ? 'hidden md:block' : ''}>{children}</div>
+            <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-10"><div className="md:hidden">{showMobileMenu ? <MobileRoleNavigation dots={dots} title="Accounts Portal" subtitle="Manage the school finances" accent="amber" items={[{href:'/accounts?view=home',label:'Dashboard',icon:LayoutDashboard},{href:'/accounts/income',label:'Add Income',icon:PlusCircle},{href:'/accounts/expenses',label:'Expenses',icon:TrendingDown},{href:'/accounts/analysis',label:'Analysis',icon:BarChart3},{href:'/accounts/payments',label:'Latest Payments',icon:CreditCard},{href:'/accounts/messages',label:'Messages',icon:MessageCircleIcon,badge:unreadMessages},{href:'/accounts/noticeboard',label:'Notice Board',icon:Bell},{href:'/accounts/profile',label:'My Profile',icon:UserRound}]} /> : <MobileBackToMenu href="/accounts" title="Back to accounts menu" />}</div><div className={showMobileMenu ? 'hidden md:block' : ''}>{children}</div>
             </main>
         </div>
     );
@@ -168,19 +174,26 @@ export default function AccountantLayout(props: { children: React.ReactNode }) {
     return <Suspense fallback={<div className="min-h-screen bg-gray-50" />}><AccountantLayoutContent {...props} /></Suspense>;
 }
 
-function NavLink({ href, icon, label, isCollapsed }: { href: string; icon: React.ReactNode; label: string; isCollapsed: boolean }) {
+function NavLink({ href, icon, label, isCollapsed, badge = 0, dot = false }: { href: string; icon: React.ReactNode; label: string; isCollapsed: boolean; badge?: number; dot?: boolean }) {
     const pathname = usePathname();
     const active = href === "/accounts" ? pathname === "/accounts" || pathname.startsWith("/accounts/student/") : pathname === href || pathname.startsWith(`${href}/`);
     return (
         <Link
             href={href}
+            aria-label={badge > 0 ? `${label}, ${badge} unread` : dot ? `${label}, something new` : undefined}
             aria-current={active ? "page" : undefined}
-            className={`flex items-center ${isCollapsed ? 'justify-center' : 'space-x-3'} p-3 rounded-lg ${active ? 'bg-orange-600 text-white' : 'text-slate-400 hover:bg-orange-600 hover:text-white'} transition-all duration-200 group`}
+            className={`relative flex items-center ${isCollapsed ? 'justify-center' : 'space-x-3'} p-3 rounded-lg ${active ? 'bg-orange-600 text-white' : 'text-slate-400 hover:bg-orange-600 hover:text-white'} transition-all duration-200 group`}
         >
             <Tooltip content={label} side="right">
                 <span className="group-hover:scale-110 transition-transform duration-200">{icon}</span>
             </Tooltip>
             {!isCollapsed && <span className="font-medium">{label}</span>}
+            {badge > 0 && (isCollapsed
+                ? <span aria-hidden className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-400" />
+                : <span aria-hidden className="ml-auto rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">{badge > 99 ? "99+" : badge}</span>)}
+            {badge === 0 && dot && (isCollapsed
+                ? <span aria-hidden className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-400" />
+                : <span aria-hidden className="ml-auto h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400" />)}
         </Link>
     );
 }
