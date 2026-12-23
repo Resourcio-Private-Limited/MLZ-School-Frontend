@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { SESSION_END_KEY } from "@/redux/api/baseApi";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Eye, EyeOff, ArrowLeft } from "lucide-react";
 import { useLoginMutation } from "@/redux/api/authApi";
 import { setCredentials } from "@/redux/slices/authSlice";
 import { store } from "@/redux";
+import { takeSessionEndReason } from "@/lib/session";
 
 interface LoginFormProps {
     expectedRole: string;
@@ -47,16 +47,12 @@ export default function LoginForm({
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
-    const [sessionEnded, setSessionEnded] = useState<string | null>(null);
-    const router = useRouter();
-
-    // Shown once after an automatic logout (see SessionKeeper), so the person knows why they are here.
+    // Why the last session ended (idle logout or expiry), shown once.
+    const [notice, setNotice] = useState<string | null>(null);
     useEffect(() => {
-        const reason = sessionStorage.getItem(SESSION_END_KEY);
-        if (!reason) return;
-        sessionStorage.removeItem(SESSION_END_KEY);
-        setSessionEnded(reason === "idle" ? "You were logged out after 10 minutes without activity. Log in again to continue." : "Your session ended. Log in again to continue.");
+        setNotice(takeSessionEndReason());
     }, []);
+    const router = useRouter();
 
     const [login] = useLoginMutation();
 
@@ -179,10 +175,9 @@ export default function LoginForm({
                         <p className="text-slate-500">Sign in to access your {roleLabel.toLowerCase()} dashboard</p>
                     </div>
 
-                    {sessionEnded && !error && (
-                        <div role="status" className="bg-amber-50 text-amber-900 p-4 rounded-xl mb-6 text-sm border border-amber-200 flex items-center gap-3">
-                            <div className="w-2 h-2 shrink-0 bg-amber-500 rounded-full"></div>
-                            {sessionEnded}
+                    {notice && !error && (
+                        <div role="status" className="bg-amber-50 text-amber-800 p-4 rounded-xl mb-6 text-sm border border-amber-200">
+                            {notice}
                         </div>
                     )}
 

@@ -3,7 +3,8 @@
 import { use } from "react";
 import { MessageSquare, Calendar, Users, ArrowLeft, BookOpen, FileSpreadsheet, Bell, Paperclip, Library } from "lucide-react";
 import Link from "next/link";
-import { useGetClassDetailsQuery, useGetTeacherClassesQuery } from "@/redux/api/teacherApi";
+import { useGetClassDetailsQuery, useGetClassStudentsQuery, useGetTeacherClassesQuery } from "@/redux/api/teacherApi";
+import { UnreadCount, useUnreadMessages } from "@/components/messages/unread";
 import { useGetAnnouncementsQuery } from "@/redux/api/operationsApi";
 
 export default function TeacherClassroomPage({ params }: { params: Promise<{ id: string }> }) {
@@ -12,6 +13,10 @@ export default function TeacherClassroomPage({ params }: { params: Promise<{ id:
     const { data: myClasses = [] } = useGetTeacherClassesQuery();
     const { data: classDetails, isLoading, isError } = useGetClassDetailsQuery(classroomId);
     const annQ = useGetAnnouncementsQuery(classroomId);
+    // Unread on the class Messages card: this class's students, plus the principal and school office (not other classes' pupils).
+    const { data: classStudents = [] } = useGetClassStudentsQuery(classroomId);
+    const { conversations, unreadIds } = useUnreadMessages();
+    const classUnread = conversations.filter((c) => unreadIds.has(c.otherUserId) && (c.otherUserRole !== "STUDENT" || classStudents.some((s) => s.userId === c.otherUserId))).length;
 
     const isClassTeacher = myClasses.some(
         (cls) => cls.id === classroomId && cls.isClassTeacher
@@ -127,7 +132,7 @@ export default function TeacherClassroomPage({ params }: { params: Promise<{ id:
                 </Link>
 
                 {/* Student Messages Card */}
-                <Link href={`/teacher/classroom/${classroomId}/messages`} className="group">
+                <Link href={`/teacher/classroom/${classroomId}/messages`} aria-label={classUnread > 0 ? `Student Messages, ${classUnread} unread` : undefined} className="group">
                     <div className="bg-white rounded-xl shadow-md border-t-4 border-emerald-500 hover:shadow-lg transition-all duration-300 h-full">
                         <div className="p-6 flex flex-col h-full justify-between">
                             <div>
@@ -135,6 +140,7 @@ export default function TeacherClassroomPage({ params }: { params: Promise<{ id:
                                     <div className="bg-emerald-50 p-3 rounded-lg text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
                                         <MessageSquare size={24} />
                                     </div>
+                                    <UnreadCount count={classUnread} />
                                 </div>
                                 <h2 className="text-xl font-bold text-slate-800 mb-2">Student Messages</h2>
                                 <p className="text-slate-500 text-sm">Messages to and from the students in this class and the principal.</p>

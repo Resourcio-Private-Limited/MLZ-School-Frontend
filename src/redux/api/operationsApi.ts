@@ -83,6 +83,18 @@ export interface MessageItem {
   receiver: { id: string; email: string; role: string };
 }
 
+/** GET /operations/student-directory: active students for office roles, in school order. */
+export interface DirectoryStudent {
+  userId: string;
+  studentId: string;
+  fullName: string;
+  classRoll: number | null;
+  classroomId: string;
+  classroomName: string;
+  grade: string;
+  section: string;
+}
+
 export interface ClassroomSection {
   id: string;
   name: string;
@@ -123,6 +135,10 @@ export const operationsApi = baseApi.injectEndpoints({
 
     getClassroomTeachers: builder.query<ClassroomTeacher[], string>({
       query: (classroomId) => ({ url: `/operations/classroom/${classroomId}/teachers`, method: 'GET' }),
+    }),
+
+    getStudentDirectory: builder.query<DirectoryStudent[], void>({
+      query: () => ({ url: '/operations/student-directory', method: 'GET' }),
     }),
 
     getSectionsByGrade: builder.query<GradeSections[], string | void>({
@@ -200,6 +216,7 @@ export const {
   useGetAnnouncementsQuery,
   useGetClassroomTeachersQuery,
   useGetSectionsByGradeQuery,
+  useGetStudentDirectoryQuery,
   useCreateAnnouncementMutation,
   useSendMessageMutation,
   useSendBulkMessageMutation,

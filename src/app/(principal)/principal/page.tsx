@@ -178,7 +178,7 @@ export default function PrincipalHomePage() {
         }
         setSaving(true);
         try {
-            await createClassroom({ name: generatedName, grade: newClassroom.grade, section: newSection, capacity, classType: classTypeFor(newClassroom.grade) }).unwrap();
+            await createClassroom({ name: generatedName, grade: newClassroom.grade, section: newSection, capacity, classType: classTypeFor(newClassroom.grade), description: newDescription || undefined }).unwrap();
             toast.success(`${generatedName} created.`);
             closeCreate();
         }
@@ -203,7 +203,7 @@ export default function PrincipalHomePage() {
                 </div></div>
             </div>
 
-            <section className="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-5"><h2 className="font-bold text-slate-900">Exam marks entry permissions</h2><p className="mt-1 text-sm text-slate-600">Choose which examination teachers are allowed to enter marks for.</p><div className="mt-4 grid gap-3 sm:grid-cols-2">{MARKS_EXAMS.map((exam) => { const enabled = Boolean(principalProfile?.[exam.key]); return <div key={exam.examType} className="flex items-center justify-between gap-3 rounded-xl bg-white p-4 ring-1 ring-indigo-100"><span className="font-semibold text-slate-800">{exam.label}</span><button type="button" role="switch" aria-checked={enabled} disabled={loadingProfile || updatingMarksSetting} onClick={() => handleToggleMarksEntry(exam, !enabled)} className={`relative h-8 w-14 shrink-0 rounded-full transition ${enabled ? 'bg-indigo-600' : 'bg-slate-300'} disabled:opacity-50`} aria-label={`Toggle ${exam.label}`}><span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition ${enabled ? 'left-7' : 'left-1'}`} /></button></div> })}</div>
+            <section className="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-5"><h2 className="font-bold text-slate-900">Exam marks entry permissions</h2><p className="mt-1 text-sm text-slate-600">Choose which examination teachers are allowed to enter marks for. These apply until you publish a class&apos;s results; after that, marks change only while Marks Updation is on (on the Results page).</p><div className="mt-4 grid gap-3 sm:grid-cols-2">{MARKS_EXAMS.map((exam) => { const enabled = Boolean(principalProfile?.[exam.key]); return <div key={exam.examType} className="flex items-center justify-between gap-3 rounded-xl bg-white p-4 ring-1 ring-indigo-100"><span className="font-semibold text-slate-800">{exam.label}</span><button type="button" role="switch" aria-checked={enabled} disabled={loadingProfile || updatingMarksSetting} onClick={() => handleToggleMarksEntry(exam, !enabled)} className={`relative h-8 w-14 shrink-0 rounded-full transition ${enabled ? 'bg-indigo-600' : 'bg-slate-300'} disabled:opacity-50`} aria-label={`Toggle ${exam.label}`}><span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition ${enabled ? 'left-7' : 'left-1'}`} /></button></div> })}</div>
             </section>
 
             <AttendanceWindowSetting />
@@ -453,7 +453,7 @@ function ClassroomGrid({ rows, anchors, enrolledIn, onSettings, onDelete }: { ro
                                 </div>
 
                                 <Link href={`/principal/classroom/${cls.id}`} className="block flex-1">
-                                    <h3 className="text-xl font-bold text-gray-800 mb-1">{cls.name}</h3>
+                                    <h3 className="text-xl font-bold text-gray-800 mb-1">{cls.displayName ?? cls.name}</h3>
                                     <p className="text-purple-600 font-medium text-sm mb-4">{getLevel(cls.grade)}</p>
 
                                     <div className="space-y-3 pt-4 border-t border-gray-100">
@@ -570,7 +570,9 @@ function ClassroomSettingsModal({ classroom, teachers, onClose }: { classroom: C
     const handleEditSubject = (subject: SubjectSummary) => {
         setEditingSubjectId(subject.id);
         setEditingSubjectName(subject.name);
-        setEditingSubjectTeacherId(subject.teachers[0]?.id || "");
+        // Empty: keep the current teachers. Sending a teacherId replaces all of them,
+        // so a rename alone must not send one (it used to drop co-teachers).
+        setEditingSubjectTeacherId("");
     };
 
     const handleSaveSubjectEdit = async () => {
@@ -704,13 +706,16 @@ function ClassroomSettingsModal({ classroom, teachers, onClose }: { classroom: C
                                                             onChange={(e) => setEditingSubjectTeacherId(e.target.value)}
                                                             className="w-full min-h-10 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none"
                                                         >
-                                                            <option value="">Keep current teacher</option>
+                                                            <option value="">{subj.teachers.length ? `Keep ${subj.teachers.map(teacherLabel).join(", ")}` : "No teacher assigned"}</option>
                                                             {teachersForEdit(subj).map((t) => (
                                                                 <option key={t.id} value={t.id}>
                                                                     {teacherLabel(t)}
                                                                 </option>
                                                             ))}
                                                         </select>
+                                                        {subj.teachers.length > 1 && editingSubjectTeacherId && (
+                                                            <p className="text-xs text-amber-700">This replaces all {subj.teachers.length} teachers of {subj.name} with the one you chose.</p>
+                                                        )}
                                                         <div className="flex items-center gap-2">
                                                             <Tooltip content="Save" side="top">
                                                             <button

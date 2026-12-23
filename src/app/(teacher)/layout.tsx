@@ -8,6 +8,8 @@ import { LayoutDashboard, Bell, User, LogOut, ChevronLeft, ChevronRight, Loader2
 import { useGetTeacherProfileQuery } from "@/redux/api/teacherApi";
 import { Tooltip } from "@/components/ui/tooltip";
 import { RetiredRouteNotice } from "@/components/RetiredRouteNotice";
+import { useUnreadMessages } from "@/components/messages/unread";
+import { useTeacherActivity } from "@/components/navigation/portalActivity";
 import MobileRoleNavigation, { MobileBackToMenu } from "@/components/navigation/MobileRoleNavigation";
 
 // Every classroom page lives under Home (Classrooms); elsewhere the link whose path matches the page is lit.
@@ -22,10 +24,14 @@ function TeacherLayoutContent({
     children: React.ReactNode;
 }) {
     const [isCollapsed, setIsCollapsed] = useState(false);
+    // Conversations whose latest message is unread, shown on the Messages link.
+    const { unreadCount: unreadMessages } = useUnreadMessages();
     const pathname = usePathname();
     const searchParams = useSearchParams();
     const showMobileMenu = pathname === '/teacher' && !searchParams.get('view');
     const [isAuthChecked, setIsAuthChecked] = useState(false);
+    // Links with something new behind them (notices, admit cards, payments …) get a dot.
+    const dots = useTeacherActivity(isAuthChecked, pathname);
     const router = useRouter();
     const { data: teacherProfile, isLoading } = useGetTeacherProfileQuery();
 
@@ -118,11 +124,11 @@ function TeacherLayoutContent({
                 </div>
 
                 <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
-                    <NavLink href="/teacher" icon={<LayoutDashboard size={20} />} label="Home (Classrooms)" isCollapsed={isCollapsed} active={isActive(pathname, "/teacher")} />
-                    <NavLink href="/teacher/noticeboard" icon={<Bell size={20} />} label="Notice Board" isCollapsed={isCollapsed} active={isActive(pathname, "/teacher/noticeboard")} />
-                    <NavLink href="/teacher/messages" icon={<MessageSquare size={20} />} label="Messages" isCollapsed={isCollapsed} active={isActive(pathname, "/teacher/messages")} />
-                    <NavLink href="/teacher/exams" icon={<ClipboardList size={20} />} label="Marks Entry" isCollapsed={isCollapsed} active={isActive(pathname, "/teacher/exams")} />
-                    <NavLink href="/teacher/profile" icon={<User size={20} />} label="Profile" isCollapsed={isCollapsed} active={isActive(pathname, "/teacher/profile")} />
+                    <NavLink dot={!!dots["/teacher"]} href="/teacher" icon={<LayoutDashboard size={20} />} label="Home (Classrooms)" isCollapsed={isCollapsed} active={isActive(pathname, "/teacher")} />
+                    <NavLink dot={!!dots["/teacher/noticeboard"]} href="/teacher/noticeboard" icon={<Bell size={20} />} label="Notice Board" isCollapsed={isCollapsed} active={isActive(pathname, "/teacher/noticeboard")} />
+                    <NavLink dot={!!dots["/teacher/messages"]} href="/teacher/messages" icon={<MessageSquare size={20} />} label="Messages" isCollapsed={isCollapsed} active={isActive(pathname, "/teacher/messages")} badge={unreadMessages} />
+                    <NavLink dot={!!dots["/teacher/exams"]} href="/teacher/exams" icon={<ClipboardList size={20} />} label="Marks Entry" isCollapsed={isCollapsed} active={isActive(pathname, "/teacher/exams")} />
+                    <NavLink dot={!!dots["/teacher/profile"]} href="/teacher/profile" icon={<User size={20} />} label="Profile" isCollapsed={isCollapsed} active={isActive(pathname, "/teacher/profile")} />
                 </nav>
 
                 <div className="p-4 border-t border-slate-800 bg-slate-900/50 space-y-3">
@@ -164,7 +170,7 @@ function TeacherLayoutContent({
             {/* Main Content */}
             <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-10">
                 <RetiredRouteNotice />
-                <div className="md:hidden">{showMobileMenu ? <MobileRoleNavigation title="Teacher Portal" subtitle="Your classroom workspace" accent="emerald" items={[{href:'/teacher?view=home',label:'Home',icon:LayoutDashboard},{href:'/teacher/noticeboard',label:'Notice Board',icon:Bell},{href:'/teacher/messages',label:'Messages',icon:MessageSquare},{href:'/teacher/exams',label:'Marks Entry',icon:ClipboardList},{href:'/teacher/profile',label:'Profile',icon:User}]} /> : <MobileBackToMenu href="/teacher" />}</div><div className={showMobileMenu ? 'hidden md:block' : ''}>{children}</div>
+                <div className="md:hidden">{showMobileMenu ? <MobileRoleNavigation dots={dots} title="Teacher Portal" subtitle="Your classroom workspace" accent="emerald" items={[{href:'/teacher?view=home',label:'Home',icon:LayoutDashboard},{href:'/teacher/noticeboard',label:'Notice Board',icon:Bell},{href:'/teacher/messages',label:'Messages',icon:MessageSquare,badge:unreadMessages},{href:'/teacher/exams',label:'Marks Entry',icon:ClipboardList},{href:'/teacher/profile',label:'Profile',icon:User}]} /> : <MobileBackToMenu href="/teacher" />}</div><div className={showMobileMenu ? 'hidden md:block' : ''}>{children}</div>
             </main>
         </div>
     );
@@ -184,17 +190,24 @@ function SidebarAvatar({ name, photo }: { name: string; photo: string | null }) 
     );
 }
 
-function NavLink({ href, icon, label, isCollapsed, active }: { href: string; icon: React.ReactNode; label: string; isCollapsed: boolean; active: boolean }) {
+function NavLink({ href, icon, label, isCollapsed, active, badge = 0, dot = false }: { href: string; icon: React.ReactNode; label: string; isCollapsed: boolean; active: boolean; badge?: number; dot?: boolean }) {
     return (
         <Link
             href={href}
+            aria-label={badge > 0 ? `${label}, ${badge} unread` : dot ? `${label}, something new` : undefined}
             aria-current={active ? "page" : undefined}
-            className={`flex items-center ${isCollapsed ? 'justify-center' : 'space-x-3'} p-3 rounded-lg ${active ? 'bg-emerald-600 text-white' : 'text-slate-400'} hover:bg-emerald-600 hover:text-white transition-all duration-200 group`}
+            className={`relative flex items-center ${isCollapsed ? 'justify-center' : 'space-x-3'} p-3 rounded-lg ${active ? 'bg-emerald-600 text-white' : 'text-slate-400'} hover:bg-emerald-600 hover:text-white transition-all duration-200 group`}
         >
             <Tooltip content={label} side="right">
                 <span className="group-hover:scale-110 transition-transform duration-200">{icon}</span>
             </Tooltip>
             {!isCollapsed && <span className="font-medium">{label}</span>}
+            {badge > 0 && (isCollapsed
+                ? <span aria-hidden className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-400" />
+                : <span aria-hidden className="ml-auto rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">{badge > 99 ? "99+" : badge}</span>)}
+            {badge === 0 && dot && (isCollapsed
+                ? <span aria-hidden className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-400" />
+                : <span aria-hidden className="ml-auto h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400" />)}
         </Link>
     );
 }

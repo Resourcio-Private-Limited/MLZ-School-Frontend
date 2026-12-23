@@ -14,6 +14,7 @@ import { todayLocal } from "@/lib/dates";
 import { Pill, PillRow, SearchField } from "@/components/accounts/controls";
 import { dateOnly } from "@/components/accounts/helpers";
 import { FeeSettingsDialog } from "./feeForms";
+import { useNewPayments } from "@/components/navigation/portalActivity";
 
 // ─── Levels ────────────────────────────────────────────────────────
 
@@ -39,6 +40,8 @@ const shortDate = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`).toLo
 
 export default function AccountantHomePage() {
     const { data: classrooms = [], isLoading, isError, refetch } = useGetClassroomsWithFeesQuery();
+    // Payments not seen yet, per class: a dot on the class card until its fee page or Latest Payments is opened.
+    const { newByClass } = useNewPayments();
     const [settingsFor, setSettingsFor] = useState<ClassroomWithFees | null>(null);
 
     const [level, setLevel] = useState<LevelFilter>("all");
@@ -173,7 +176,7 @@ export default function AccountantHomePage() {
             ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                     {shown.map((classroom) => (
-                        <ClassCard key={classroom.classroomId} classroom={classroom} onSettings={() => setSettingsFor(classroom)} />
+                        <ClassCard key={classroom.classroomId} classroom={classroom} newPayments={newByClass.get(classroom.className) ?? 0} onSettings={() => setSettingsFor(classroom)} />
                     ))}
                 </div>
             )}
@@ -206,7 +209,7 @@ function GlanceCard({ icon, tone, label, loading, children }: { icon: React.Reac
     );
 }
 
-function ClassCard({ classroom, onSettings }: { classroom: ClassroomWithFees; onSettings: () => void }) {
+function ClassCard({ classroom, newPayments, onSettings }: { classroom: ClassroomWithFees; newPayments: number; onSettings: () => void }) {
     const level = levelOf(classroom.grade);
     const notSet = feesNotSet(classroom);
     return (
@@ -214,9 +217,15 @@ function ClassCard({ classroom, onSettings }: { classroom: ClassroomWithFees; on
             <div className="bg-white rounded-xl shadow-md overflow-hidden border-t-4 border-amber-500 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 relative h-full">
                 <div className="p-6">
                     <div className="flex justify-between items-start mb-4">
-                        <div className="p-3 rounded-lg bg-gray-50 text-amber-700 group-hover:bg-amber-500 group-hover:text-white transition-colors duration-300">
+                        <div className="relative p-3 rounded-lg bg-gray-50 text-amber-700 group-hover:bg-amber-500 group-hover:text-white transition-colors duration-300">
                             <BookOpen size={24} />
+                            {newPayments > 0 && <span aria-hidden className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-amber-400 ring-2 ring-white" />}
                         </div>
+                        {newPayments > 0 && (
+                            <span aria-hidden className="mr-auto ml-3 mt-2 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+                                {newPayments} new {newPayments === 1 ? "payment" : "payments"}
+                            </span>
+                        )}
                         <Tooltip content="Fee Settings" side="left">
                         <button
                             type="button"
@@ -233,6 +242,7 @@ function ClassCard({ classroom, onSettings }: { classroom: ClassroomWithFees; on
                         {/* The link stretches over the whole card; the settings button sits above it. */}
                         <Link href={`/accounts/student/${classroom.classroomId}`} className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-amber-500 after:rounded-xl">
                             {classroom.className}
+                            {newPayments > 0 && <span className="sr-only">, {newPayments} new {newPayments === 1 ? "payment" : "payments"}</span>}
                         </Link>
                     </h3>
                     <div className="mb-4 flex flex-wrap items-center gap-2">

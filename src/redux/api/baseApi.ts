@@ -1,11 +1,7 @@
 import { createApi, fetchBaseQuery, type BaseQueryFn, type FetchArgs, type FetchBaseQueryError } from '@reduxjs/toolkit/query/react';
+import { endSession, getToken } from '@/lib/session';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
-
-const getToken = () => {
-    if (typeof window === 'undefined') return null;
-    return localStorage.getItem('accessToken');
-};
 
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: BASE_URL,
@@ -18,17 +14,6 @@ const rawBaseQuery = fetchBaseQuery({
   },
 });
 
-/** sessionStorage: why the person was logged out ("idle" or "expired"), shown once by the login form. */
-export const SESSION_END_KEY = 'sessionEndReason';
-
-export const LOGIN_PATH: Record<string, string> = {
-  STUDENT: '/login/student',
-  TEACHER: '/login/teacher',
-  PRINCIPAL: '/login/principal',
-  ACCOUNTANT: '/login/accounts',
-  SUPER_ADMIN: '/login/super-admin',
-};
-
 /**
  * A 401 on a signed-in request means the session has ended: the token expired
  * or the account was deactivated. Clear it and go back to the portal's login
@@ -38,12 +23,7 @@ const baseQueryWithSessionEnd: BaseQueryFn<string | FetchArgs, unknown, FetchBas
   const result = await rawBaseQuery(args, api, extraOptions);
   const url = typeof args === 'string' ? args : args.url;
   if (result.error?.status === 401 && typeof window !== 'undefined' && getToken() && !url.startsWith('/auth/')) {
-    const loginPath = LOGIN_PATH[localStorage.getItem('userRole') ?? ''] ?? '/';
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('authUser');
-    localStorage.removeItem('userRole');
-    sessionStorage.setItem(SESSION_END_KEY, 'expired');
-    window.location.assign(loginPath);
+    endSession('expired');
   }
   return result;
 };

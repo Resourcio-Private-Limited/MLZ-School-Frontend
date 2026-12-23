@@ -46,6 +46,9 @@ export interface PrincipalFullProfile {
 export interface ClassroomSummary {
     id: string;
     name: string;
+    /** The name with the optional description in brackets: "Class 7 - Section E (Science Section)". */
+    displayName?: string;
+    description?: string | null;
     grade: string;
     section: string;
     classType: 'PRIMARY' | 'SECONDARY';
@@ -77,6 +80,13 @@ export interface ClassroomStudent {
     feeStatus?: 'CLEARED' | 'PENDING' | 'OVERDUE';
 }
 
+/** One day of a student's attendance register (GET /principal/students/:id, `attendance`). */
+export interface StudentAttendanceRecord {
+    id: string;
+    date: string;
+    status: 'PRESENT' | 'ABSENT';
+}
+
 export interface AdmitCardScheduleEntry {
     subjectId: string;
     subjectName: string;
@@ -102,6 +112,9 @@ export interface AdmitCardPreview {
 
 export interface StudentListItem {
     studentId: string;
+    /** The student's login id: messages to the student are addressed to it. */
+    userId: string;
+    isActive?: boolean;
     admissionNumber: string;
     fullName: string;
     classroomId: string;
@@ -162,6 +175,23 @@ export interface ResultPublication {
     canPublish: boolean;
 }
 
+/** Marks Updation: while on, class teachers can change published marks. */
+export interface MarksUpdation {
+    /** On for every class. */
+    school: boolean;
+    /** Classes it is on for individually. */
+    classroomIds: string[];
+}
+
+/** A notification for the principal, such as a change to published marks. */
+export interface PrincipalNotification {
+    id: string;
+    title: string;
+    content: string;
+    isRead: boolean;
+    createdAt: string;
+}
+
 export interface AdmitCardRelease {
     classroomId: string;
     examType: ResultExamType;
@@ -178,20 +208,6 @@ export interface SchoolSettings {
     attendanceEditWindowHours: number;
 }
 
-/** While on (school-wide or for a class), the class teacher can change published marks. */
-export interface MarksUpdation {
-    school: boolean;
-    classroomIds: string[];
-}
-
-export interface PrincipalNotification {
-    id: string;
-    title: string;
-    content: string;
-    isRead: boolean;
-    createdAt: string;
-}
-
 export const principalApi = baseApi.injectEndpoints({
     // Dev hot reload can evaluate this module twice; re-injecting the same endpoints is expected there.
     overrideExisting: process.env.NODE_ENV === "development",
@@ -205,7 +221,7 @@ export const principalApi = baseApi.injectEndpoints({
             query: () => ({ url: '/principal/classrooms', method: 'GET' }),
             providesTags: ['Classroom'],
         }),
-        createClassroom: builder.mutation<ClassroomSummary, { name: string; grade: string; section: string; capacity: number; classType: 'PRIMARY' | 'SECONDARY' }>({
+        createClassroom: builder.mutation<ClassroomSummary, { name: string; grade: string; section: string; capacity: number; classType: 'PRIMARY' | 'SECONDARY'; description?: string }>({
             query: (body) => ({ url: '/principal/classrooms', method: 'POST', body }),
             invalidatesTags: ['Classroom'],
         }),
@@ -338,6 +354,22 @@ export const principalApi = baseApi.injectEndpoints({
             invalidatesTags: (_result, _error, arg) => ['StudentDetail', { type: 'ClassroomStudents', id: arg.classroomId }],
         }),
 
+        // A student's attendance register, newest first, from the full student record.
+        getStudentAttendance: builder.query<StudentAttendanceRecord[], string>({
+            query: (studentId) => ({ url: `/principal/students/${studentId}`, method: 'GET' }),
+            transformResponse: (response: { attendance?: StudentAttendanceRecord[] }) => response.attendance ?? [],
+            providesTags: (_result, _error, studentId) => [{ type: 'Attendance', id: studentId }],
+        }),
+        // Correct one day (PATCH) or add a day the class teacher missed (POST, recorded under the class teacher).
+        updateStudentAttendance: builder.mutation<unknown, { studentId: string; attendanceId: string; status: 'PRESENT' | 'ABSENT' }>({
+            query: ({ studentId, attendanceId, status }) => ({ url: `/principal/students/${studentId}/attendance/${attendanceId}`, method: 'PATCH', body: { status } }),
+            invalidatesTags: (_result, _error, arg) => [{ type: 'Attendance', id: arg.studentId }],
+        }),
+        addStudentAttendance: builder.mutation<unknown, { studentId: string; date: string; status: 'PRESENT' | 'ABSENT'; teacherId: string }>({
+            query: ({ studentId, ...body }) => ({ url: `/principal/students/${studentId}/attendance`, method: 'POST', body }),
+            invalidatesTags: (_result, _error, arg) => [{ type: 'Attendance', id: arg.studentId }],
+        }),
+
         getStudentAdmitCardPreview: builder.query<AdmitCardPreview, { studentId: string; examType: string }>({
             query: ({ studentId, examType }) => ({
                 url: `/principal/students/${studentId}/admit-card-preview?examType=${encodeURIComponent(examType)}`,
@@ -376,6 +408,39 @@ export const principalApi = baseApi.injectEndpoints({
             invalidatesTags: (_result, _error, arg) => [{ type: 'ResultPublication', id: `${arg.classroomId}:${arg.examType}` }],
         }),
 
+        // ── Marks Updation (changing published marks) ──
+        getMarksUpdation: builder.query<MarksUpdation, void>({
+            query: () => '/principal/marks-updation',
+            providesTags: ['MarksUpdation'],
+        }),
+
+        /** Leave classroomId out to switch it for the whole school. */
+        updateMarksUpdation: builder.mutation<MarksUpdation, { enabled: boolean; classroomId?: string }>({
+            query: (body) => ({ url: '/principal/marks-updation', method: 'PATCH', body }),
+            // The response is the new state: show it straight away, together with the success message.
+            async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+                try {
+                    const { data } = await queryFulfilled;
+                    dispatch(principalApi.util.updateQueryData('getMarksUpdation', undefined, () => data));
+                } catch {
+                    // The page shows the error; the switch keeps its old position.
+                }
+            },
+            invalidatesTags: ['ClassAssessments'],
+        }),
+
+        // ── Notifications (changes to published marks), newest first ──
+        getPrincipalNotifications: builder.query<PrincipalNotification[], void>({
+            query: () => '/principal/notifications',
+            providesTags: ['PrincipalNotifications'],
+        }),
+
+        /** Leave ids out to mark every notification read. */
+        markPrincipalNotificationsRead: builder.mutation<{ updated: number }, { ids?: string[] }>({
+            query: (body) => ({ url: '/principal/notifications/read', method: 'PATCH', body }),
+            invalidatesTags: ['PrincipalNotifications'],
+        }),
+
         // ── Admit-card release (applies to cards already generated) ──
         getAdmitCardRelease: builder.query<AdmitCardRelease, { classroomId: string; examType: ResultExamType }>({
             query: (params) => ({ url: '/principal/admit-cards/release', method: 'GET', params }),
@@ -394,25 +459,6 @@ export const principalApi = baseApi.injectEndpoints({
         updatePrincipalSchoolSettings: builder.mutation<SchoolSettings, SchoolSettings>({
             query: (body) => ({ url: '/principal/settings', method: 'PATCH', body }),
             invalidatesTags: ['SchoolSettings'],
-        }),
-
-        getMarksUpdation: builder.query<MarksUpdation, void>({
-            query: () => ({ url: '/principal/marks-updation', method: 'GET' }),
-            providesTags: ['MarksUpdation'],
-        }),
-        /** classroomId left out: the whole school. */
-        updateMarksUpdation: builder.mutation<MarksUpdation, { enabled: boolean; classroomId?: string }>({
-            query: (body) => ({ url: '/principal/marks-updation', method: 'PATCH', body }),
-            invalidatesTags: ['MarksUpdation'],
-        }),
-        getPrincipalNotifications: builder.query<PrincipalNotification[], void>({
-            query: () => ({ url: '/principal/notifications', method: 'GET' }),
-            providesTags: ['PrincipalNotifications'],
-        }),
-        /** ids left out: all of them. */
-        markPrincipalNotificationsRead: builder.mutation<{ updated: number }, { ids?: string[] }>({
-            query: (body) => ({ url: '/principal/notifications/read', method: 'PATCH', body }),
-            invalidatesTags: ['PrincipalNotifications'],
         }),
 
         rollArrangeByName: builder.mutation<{ count: number }, { classroomId: string }>({
@@ -449,10 +495,17 @@ export const {
     useUpdateSubjectMutation,
     useDeleteSubjectMutation,
     useUploadStudentPhotoMutation,
+    useGetStudentAttendanceQuery,
+    useUpdateStudentAttendanceMutation,
+    useAddStudentAttendanceMutation,
     useGetStudentAdmitCardPreviewQuery,
     useCreateAdmitCardMutation,
     useRollArrangeByNameMutation,
     useGetResultPublicationQuery,
+    useGetMarksUpdationQuery,
+    useUpdateMarksUpdationMutation,
+    useGetPrincipalNotificationsQuery,
+    useMarkPrincipalNotificationsReadMutation,
     useSubmitResultReviewMutation,
     usePublishResultsMutation,
     useWithdrawResultsMutation,
@@ -460,8 +513,4 @@ export const {
     useSetAdmitCardReleaseMutation,
     useGetPrincipalSchoolSettingsQuery,
     useUpdatePrincipalSchoolSettingsMutation,
-    useGetMarksUpdationQuery,
-    useUpdateMarksUpdationMutation,
-    useGetPrincipalNotificationsQuery,
-    useMarkPrincipalNotificationsReadMutation,
 } = principalApi;

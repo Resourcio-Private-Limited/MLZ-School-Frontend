@@ -23,9 +23,8 @@ export interface DashboardKpis {
     totalStudents: number;
     totalTeachers: number;
     administrativeStaff: number;
-    activeNotices: number;
-    monthlyRevenue: number;
-    pendingAdmissions: number;
+    totalNotices: number;
+    admissionsThisYear: number;
 }
 
 export interface UserManagementKpis {

@@ -5,7 +5,7 @@ import { store } from '@/redux';
 import { useEffect } from 'react';
 import { hydrateAuth } from '@/redux/slices/authSlice';
 import { Toaster } from 'react-hot-toast';
-import SessionKeeper from '@/components/auth/SessionKeeper';
+import SessionTimeout from './SessionTimeout';
 
 function HydrateAuth() {
   useEffect(() => {
@@ -18,7 +18,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <Provider store={store}>
       <HydrateAuth />
-      <SessionKeeper />
+      <SessionTimeout />
       <Toaster
         position="top-right"
         reverseOrder={false}

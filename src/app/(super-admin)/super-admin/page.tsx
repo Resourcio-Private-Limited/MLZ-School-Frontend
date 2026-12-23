@@ -7,15 +7,12 @@ import Link from "next/link";
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
-// What each figure really is (see GET /super-admin/dashboard-kpis):
-// - totalStudents / totalTeachers count active accounts only, so the cards count the user list instead,
-//   which has everyone, active or not, and matches the totals in User Management;
-// - "administrativeStaff" only counts accountants, so the card counts principals + accountants from the user list instead,
-//   matching the Administrative Staff tab in User Management;
-// - "activeNotices" is every notice on the board;
-// - "monthlyRevenue" adds up the latest 30 fee payments whatever their month, so the card shows this month's
-//   recorded income from the Accounts P&L instead;
-// - "pendingAdmissions" counts students whose admission year is the current year (there is no approval step).
+// What each figure is (see GET /super-admin/dashboard-kpis):
+// - totalStudents / totalTeachers / administrativeStaff count active accounts only, so the cards count the user
+//   list instead, which has everyone, active or not, and matches the totals in User Management;
+// - "totalNotices" is every notice on the board;
+// - "admissionsThisYear" counts students admitted this year, including any deactivated since;
+// - the revenue card shows this month's recorded income from the Accounts P&L.
 export default function SuperAdminDashboard() {
     const now = new Date();
     const year = now.getFullYear();
@@ -99,7 +96,7 @@ export default function SuperAdminDashboard() {
                     </div>
                     <p className="text-gray-600 text-sm font-medium">Notices</p>
                     <h2 className="text-3xl font-bold mt-2 text-gray-800">
-                        {noData ? "—" : kpis?.activeNotices ?? 0}
+                        {noData ? "—" : kpis?.totalNotices ?? 0}
                     </h2>
                     <p className="text-gray-500 text-xs mt-2">On the notice board</p>
                 </div>
@@ -127,7 +124,7 @@ export default function SuperAdminDashboard() {
                     </div>
                     <p className="text-gray-600 text-sm font-medium">Admissions in {year}</p>
                     <h2 className="text-3xl font-bold mt-2 text-gray-800">
-                        {noData ? "—" : kpis?.pendingAdmissions ?? 0}
+                        {noData ? "—" : kpis?.admissionsThisYear ?? 0}
                     </h2>
                     <p className="text-gray-500 text-xs mt-2">Students with admission year {year}</p>
                 </div>

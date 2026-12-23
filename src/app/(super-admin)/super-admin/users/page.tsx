@@ -94,19 +94,6 @@ const TABS = ["Teachers", "Staff", "Students", "Administrative Staff"] as const;
 type Tab = (typeof TABS)[number];
 const tabSlug = (tab: Tab) => (tab === "Administrative Staff" ? "admin" : tab.toLowerCase());
 
-// GET /super-admin/users sends no creation date and sorts by name. Record ids are cuids, whose leading
-// characters encode the creation time, so sorting by id (descending) puts the newest accounts first.
-const CUID = /^c[a-z0-9]{20,}$/;
-const newestFirst = (list: UserSummary[]) =>
-    list.length > 0 && list.every((u) => CUID.test(u.userId)) ? [...list].sort((a, b) => b.userId.localeCompare(a.userId)) : list;
-
-// Non-teaching staff never sign in, but the API still insists on a password, so a long random one is
-// generated here and never shown, stored in the page or sent to anyone.
-function unusablePassword() {
-    const bytes = new Uint8Array(24);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes, (b) => b.toString(36).padStart(2, "0")).join("") + "Aa1!";
-}
 
 // Page numbers to render: first, last, and a window around the current page,
 // with 'gap' markers where pages are skipped. Keeps the width constant (max 7 slots).
@@ -186,7 +173,8 @@ export default function UserManagementPage() {
             ...allUsers.principals.filter((u) => roles.includes(u.role as Role)),
         ];
     };
-    const getTabUsers = (): UserSummary[] => newestFirst(usersFor(selectedTab));
+    // GET /super-admin/users already lists the newest accounts first.
+    const getTabUsers = (): UserSummary[] => usersFor(selectedTab);
 
     const allTabUsers = getTabUsers();
     const q = searchQuery.trim().toLowerCase();
@@ -201,8 +189,13 @@ export default function UserManagementPage() {
         currentPage * ITEMS_PER_PAGE
     );
 
-    // Non-teaching staff: no password is typed or shown (see unusablePassword).
-    const payloadFor = (form: NewUserForm) => (staffMode ? { ...form, role: 'STAFF' as const, password: unusablePassword() } : form);
+    // Non-teaching staff have no login: no password is sent, and the email is optional.
+    const payloadFor = (form: NewUserForm) => {
+        if (!staffMode) return form;
+        const { password: _password, email, ...rest } = form;
+        void _password;
+        return { ...rest, ...(email.trim() ? { email: email.trim() } : {}), role: 'STAFF' as const };
+    };
 
     const openAdd = (nonTeaching: boolean) => {
         setStaffMode(nonTeaching);
@@ -222,7 +215,7 @@ export default function UserManagementPage() {
         // form validation never runs and the server accepts anything (§1.3 of the QA audit).
         const issues: Array<[field: string, issue: string | null]> = [
             ["Full Name", newUser.fullName.trim() ? null : "Enter the person's full name."],
-            ["Email", emailIssue(newUser.email)],
+            ["Email", staffMode && !newUser.email.trim() ? null : emailIssue(newUser.email)],
             ["Password", staffMode ? null : passwordIssue(newUser.password)],
             ["Primary Contact", phoneIssue(newUser.primaryContact)],
             ["Secondary / Emergency Contact", phoneIssue(newUser.secondaryContact)],
@@ -340,7 +333,7 @@ export default function UserManagementPage() {
         if (!selectedUser) return;
         const editIssues: Array<[string, string | null]> = [
             ["Full Name", editForm.fullName.trim() ? null : "Enter the person's full name."],
-            ["Email", emailIssue(editForm.email)],
+            ["Email", selectedUser.role === 'STAFF' && !editForm.email.trim() ? null : emailIssue(editForm.email)],
             ["Primary Contact", phoneIssue(editForm.primaryContact)],
             ["Secondary / Emergency Contact", phoneIssue(editForm.secondaryContact)],
             ["Aadhar No.", aadhaarIssue(editForm.aadharNo)],
@@ -929,7 +922,7 @@ export default function UserManagementPage() {
                                             className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none text-gray-900 bg-white" />
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-semibold text-gray-700 mb-1">Email <span className="text-red-500">*</span></label>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-1">Email {staffMode ? <span className="font-normal text-gray-500">(optional)</span> : <span className="text-red-500">*</span>}</label>
                                         <input type="email" value={newUser.email}
                                             onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
                                             className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none text-gray-900 bg-white" />
@@ -1171,7 +1164,7 @@ export default function UserManagementPage() {
                             </button>
                             <button
                                 onClick={handleAddUser}
-                                disabled={isAdding || !newUser.fullName || !newUser.email || (!staffMode && !newUser.password) || !newUser.dob || !newUser.joiningDate || (newUser.role === 'STAFF' && !newUser.customRole) || (newUser.role === 'TEACHER' && (!newUser.highestQualification || !newUser.salary)) || !newUser.officialDocNumber}
+                                disabled={isAdding || !newUser.fullName || (!staffMode && (!newUser.email || !newUser.password)) || !newUser.dob || !newUser.joiningDate || (newUser.role === 'STAFF' && !newUser.customRole) || (newUser.role === 'TEACHER' && (!newUser.highestQualification || !newUser.salary)) || !newUser.officialDocNumber}
                                 className="flex items-center space-x-2 px-6 py-2 bg-rose-600 text-white rounded-lg hover:bg-rose-700 disabled:opacity-50 transition-colors font-medium"
                             >
                                 <UserPlus size={18} />
@@ -1222,7 +1215,7 @@ export default function UserManagementPage() {
                                             className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none text-gray-900 bg-white" />
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-semibold text-gray-700 mb-1">Email <span className="text-red-500">*</span></label>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-1">Email {selectedUser.role === 'STAFF' ? <span className="font-normal text-gray-500">(optional)</span> : <span className="text-red-500">*</span>}</label>
                                         <input type="email" value={editForm.email}
                                             onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
                                             className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none text-gray-900 bg-white" />

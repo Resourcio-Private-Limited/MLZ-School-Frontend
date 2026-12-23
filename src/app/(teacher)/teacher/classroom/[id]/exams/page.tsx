@@ -125,21 +125,24 @@ export default function ExamMarksPage({ params }: { params: Promise<{ id: string
                 </div>
             )}
 
-            {data && data.isClassTeacher && !data.entryEnabled && (
-                <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+            {data && data.isClassTeacher && data.resultsPublished && !data.entryEnabled && (
+                <div className="flex gap-3 rounded-xl border border-gray-200 bg-gray-50 p-4 text-gray-800">
                     <Lock size={20} className="mt-0.5 shrink-0" />
-                    {data.resultsPublished ? (
-                        <p className="text-sm">The principal has published the <strong>{examLabel} exam</strong> results for this class. You can view the marks, but changes can be saved only while the principal has <strong>Marks Updation</strong> on.</p>
-                    ) : (
-                        <p className="text-sm">The principal has not enabled marks entry for the <strong>{examLabel} exam</strong>. You can view the marks already entered, but changes cannot be saved until it is enabled.</p>
-                    )}
+                    <p className="text-sm">The principal has {data.resultPhase === "SCHEDULED" ? "scheduled the release of" : "published"} these <strong>{examLabel}</strong> results. Marks can be changed only when the principal turns on Marks Updation for this class.</p>
                 </div>
             )}
 
-            {data && data.isClassTeacher && data.entryEnabled && data.resultsPublished && (
-                <div className="flex gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-900">
+            {data && data.isClassTeacher && data.resultsPublished && data.entryEnabled && (
+                <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
                     <AlertTriangle size={20} className="mt-0.5 shrink-0" />
-                    <p className="text-sm">These results are published and Marks Updation is on. Students see any change you save straight away, and the principal is notified of it.</p>
+                    <p className="text-sm"><strong>Marks Updation is on.</strong> {data.resultPhase === "SCHEDULED" ? "Students will see your changes when the results are released" : "Students see your changes straight away"}, and the principal is notified of each change.</p>
+                </div>
+            )}
+
+            {data && data.isClassTeacher && !data.resultsPublished && !data.entryEnabled && (
+                <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+                    <Lock size={20} className="mt-0.5 shrink-0" />
+                    <p className="text-sm">The principal has not enabled marks entry for the <strong>{examLabel} exam</strong>. You can view the marks already entered, but changes cannot be saved until it is enabled.</p>
                 </div>
             )}
 
@@ -163,7 +166,7 @@ export default function ExamMarksPage({ params }: { params: Promise<{ id: string
                         <h2 className="text-xl font-bold">{examLabel} Exam — Student Marks</h2>
                         <p className="text-sm text-emerald-100">
                             {data ? `${data.subjects.length} subject(s). ` : ""}
-                            {data && !data.isClassTeacher
+                            {data && !canEdit
                                 ? "Open a student to view their marks."
                                 : "Open a student to enter marks. Partial entries can be saved and completed later."}
                         </p>
@@ -426,7 +429,7 @@ function StudentMarksModal({ data, student, examLabel, next, canEdit, onNext, on
 
                 <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
                     {readOnly && (
-                        <p className="flex items-center gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><Lock size={16} className="shrink-0" />{data.isClassTeacher ? (data.resultsPublished ? "These results are published and Marks Updation is off. Showing saved marks only." : "Marks entry is closed for this exam. Showing saved marks only.") : "Only the class teacher can enter or edit these marks. Showing saved marks only."}</p>
+                        <p className="flex items-center gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><Lock size={16} className="shrink-0" />{data.isClassTeacher ? "Marks entry is closed for this exam. Showing saved marks only." : "Only the class teacher can enter or edit these marks. Showing saved marks only."}</p>
                     )}
                     {isPrimary && <GradeLegend options={data.gradeOptions} compact />}
 

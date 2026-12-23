@@ -63,6 +63,11 @@ export const authApi = baseApi.injectEndpoints({
       }),
     }),
 
+    /** A new token for the signed-in user; called while the person is active. */
+    refreshToken: builder.mutation<{ access_token: string }, void>({
+      query: () => ({ url: '/auth/refresh', method: 'POST' }),
+    }),
+
     resetPassword: builder.mutation<AuthResponse, ResetPasswordPayload>({
       query: (body) => ({
         url: '/auth/reset-password',
@@ -73,4 +78,4 @@ export const authApi = baseApi.injectEndpoints({
   }),
 });
 
-export const { useLoginMutation, useForgotPasswordMutation, useResetPasswordMutation } = authApi;
+export const { useLoginMutation, useForgotPasswordMutation, useResetPasswordMutation, useRefreshTokenMutation } = authApi;
